@@ -1,7 +1,7 @@
 {
-  "version": "2.55.3",
-  "versionCode": 2553,
-  "updatedAt": "2026-11-24T22:38:00.000Z",
-  "buildDate": "2026-11-24T22:38:00.000Z",
-  "changelog": "Removida restauracao automatica da vistoria LON-2I83 no relatorio semanal e corrigida sincronizacao offline/online de exclusoes e limpeza da semana v2.55.3."
+  "version": "2.55.4",
+  "versionCode": 2554,
+  "updatedAt": "2026-11-30T13:50:00.000Z",
+  "buildDate": "2026-11-30T13:50:00.000Z",
+  "changelog": "Vistoria final, complementar e pos entrega sem custo, relatorio semanal da RL apenas com vistorias com custo e reordenacao das abas por segurar e arrastar v2.55.4."
 }

@@ -47,7 +47,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.3';
+let CURRENT_APP_VERSION = 'v2.55.4';
 try {
   localStorage.removeItem('gestao_app_theme');
   document.documentElement.removeAttribute('data-theme');
@@ -736,6 +736,126 @@ window.saveActiveCompanyReportTemplate = saveActiveCompanyReportTemplate;
 
 let companies = loadCompanies();
 let activeCompanyId = localStorage.getItem('active_company_id') || (companies[0] ? companies[0].id : 'empresa-1');
+
+const VISTORIA_TYPES_ORDER_KEY = 'web-system-vistoria-types-order-v1';
+const DEFAULT_VISTORIA_TYPES_META = [
+  { type: 'Inicial', icon: '🚗', label: 'Inicial' },
+  { type: 'Roubo Recuperado', icon: '🚨', label: 'Roubo' },
+  { type: 'Incêndio', icon: '🔥', label: 'Incêndio' },
+  { type: 'Enchente', icon: '🌊', label: 'Enchente' },
+  { type: 'Moto', icon: '🏍️', label: 'Moto' },
+  { type: 'Complemento', icon: '➕', label: 'Complem.' },
+  { type: 'Pós entrega', icon: '📦', label: 'Pós entrega' },
+  { type: 'Vistoria Rio log', icon: '🚛', label: 'Rio Log' },
+  { type: 'Vistoria final', icon: '🏁', label: 'Vistoria Final' }
+];
+
+function isNoCostVistoriaType(type) {
+  if (!type) return false;
+  const norm = String(type).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return norm === 'vistoria final' || norm === 'complemento' || norm === 'pos entrega';
+}
+window.isNoCostVistoriaType = isNoCostVistoriaType;
+
+function getEffectiveVistoriaValue(item) {
+  if (!item || isNoCostVistoriaType(item.type)) return 0;
+  const num = Number(item.value);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+window.getEffectiveVistoriaValue = getEffectiveVistoriaValue;
+
+function syncSurveyValueFieldVisibility(typeVal = selectedType) {
+  const labelEl = document.getElementById('valueInputLabel') || (valueInput ? valueInput.closest('label') : null);
+  const noCost = isNoCostVistoriaType(typeVal);
+  if (labelEl) {
+    labelEl.hidden = noCost;
+    labelEl.style.display = noCost ? 'none' : '';
+  }
+  if (valueInput) {
+    if (noCost) {
+      valueInput.value = '0.00';
+    } else if (providerSelect && providerSelect.value) {
+      const ins = insurers.find(i => i.id === providerSelect.value);
+      if (ins) valueInput.value = Number(ins.price || 0).toFixed(2);
+    }
+  }
+}
+
+function isCompanyRL(companyId) {
+  if (!companyId || companyId === 'Todas') return false;
+  const comp = companies.find(c => c.id === companyId);
+  if (comp && String(comp.name || '').trim().toUpperCase() === 'RL') return true;
+  if (!comp && companyId === 'empresa-1') return true;
+  return false;
+}
+
+function shouldIncludeInWeeklyReportTable(item, reportCompanyId) {
+  if (!item || item.clearedFromWeek === true) return false;
+  if (reportCompanyId !== 'Todas') {
+    const cId = item.companyId || 'empresa-1';
+    if (cId !== reportCompanyId) return false;
+  }
+  if (isCompanyRL(reportCompanyId)) {
+    return getEffectiveVistoriaValue(item) > 0;
+  }
+  return true;
+}
+
+function normalizeVistoriaTypesOrder(rawOrder) {
+  const validTypes = DEFAULT_VISTORIA_TYPES_META.map(m => m.type);
+  const list = [];
+  if (Array.isArray(rawOrder)) {
+    rawOrder.forEach(t => {
+      if (validTypes.includes(t) && !list.includes(t)) list.push(t);
+    });
+  }
+  validTypes.forEach(t => {
+    if (!list.includes(t)) list.push(t);
+  });
+  return list;
+}
+
+function loadVistoriaTypesOrder() {
+  const saved = getSafeStorage(VISTORIA_TYPES_ORDER_KEY, null);
+  if (Array.isArray(saved) && saved.length > 0 && saved[0] && Array.isArray(saved[0].order)) {
+    return normalizeVistoriaTypesOrder(saved[0].order);
+  }
+  if (Array.isArray(saved) && saved.length > 0 && typeof saved[0] === 'string') {
+    return normalizeVistoriaTypesOrder(saved);
+  }
+  return DEFAULT_VISTORIA_TYPES_META.map(m => m.type);
+}
+
+function saveVistoriaTypesOrder(orderArr) {
+  const normalized = normalizeVistoriaTypesOrder(orderArr);
+  vistoriaTypesOrder = normalized;
+  setSafeStorage(VISTORIA_TYPES_ORDER_KEY, [{
+    id: 'vistoria_types_order',
+    order: normalized,
+    updatedAtTime: Date.now()
+  }]);
+}
+
+let vistoriaTypesOrder = loadVistoriaTypesOrder();
+
+function renderVistoriaTypeTabs() {
+  const tabsEl = document.getElementById('vistoriaTypeTabs');
+  if (!tabsEl) return;
+  const order = normalizeVistoriaTypesOrder(vistoriaTypesOrder);
+  const metaMap = new Map(DEFAULT_VISTORIA_TYPES_META.map(m => [m.type, m]));
+  tabsEl.innerHTML = order.map(t => {
+    const meta = metaMap.get(t);
+    if (!meta) return '';
+    const isAct = Boolean(selectedType) && selectedType === meta.type;
+    return `
+      <button class="tab-btn${isAct ? ' active' : ''}" type="button" data-type="${escapeHtml(meta.type)}">
+        <div class="tab-btn-icon-box">${meta.icon}</div>
+        <span class="tab-btn-label">${escapeHtml(meta.label)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
 let editingId = null;
 let editingInsurerId = null;
 let editingOficinaId = null;
@@ -825,7 +945,7 @@ function renderVistoriaOrSupervisaoCard(entry) {
           </div>
           <div class="item-details">
             <strong class="item-provider">${escapeHtml(entry.provider || 'Sem seguradora')}</strong>
-            <span class="item-meta">· R$ ${(Number(entry.value) || 0).toFixed(2).replace('.', ',')}</span>
+            <span class="item-meta">· ${isNoCostVistoriaType(entry.type) ? 'Sem custo' : `R$ ${getEffectiveVistoriaValue(entry).toFixed(2).replace('.', ',')}`}</span>
             <span class="item-meta">· 📅 ${escapeHtml(dataCriacao)}</span>
             <span class="${badgeClass}" style="margin-left: 6px;">${escapeHtml(entry.type || 'Inicial')}</span>
             ${entry.companyName ? `<span class="badge-empresa">🏢 ${escapeHtml(entry.companyName)}</span>` : ''}
@@ -1262,8 +1382,187 @@ function updateVistoriaFormTitle() {
   `;
 }
 
+let suppressNextVistoriaTabClickUntil = 0;
+
+function setupVistoriaTabsDragAndDrop() {
+  const container = document.getElementById('vistoriaTypeTabs');
+  if (!container || container.dataset.dragBound === 'true') return;
+  container.dataset.dragBound = 'true';
+
+  const hintEl = document.getElementById('vistoriaTypeTabsHint');
+  const defaultHintText = 'Toque para abrir • Segure e arraste para reordenar';
+  let holdTimer = null;
+  let isDragging = false;
+  let draggedBtn = null;
+  let ghostEl = null;
+  let startX = 0;
+  let startY = 0;
+  let activePointerType = null;
+  let lastTouchAt = 0;
+
+  const setHintDragging = (active) => {
+    if (!hintEl) return;
+    if (active) {
+      hintEl.textContent = '↕️ Arraste para a posição desejada e solte';
+      hintEl.style.color = '#2563eb';
+    } else {
+      hintEl.textContent = defaultHintText;
+      hintEl.style.color = '#64748b';
+    }
+  };
+
+  const cleanupDragState = (shouldSave) => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (ghostEl && ghostEl.parentNode) {
+      ghostEl.parentNode.removeChild(ghostEl);
+    }
+    ghostEl = null;
+    if (draggedBtn) {
+      draggedBtn.classList.remove('dragging-placeholder');
+    }
+    if (isDragging && shouldSave) {
+      suppressNextVistoriaTabClickUntil = Date.now() + 450;
+      const newOrder = Array.from(container.querySelectorAll('.tab-btn'))
+        .map(b => b.dataset.type)
+        .filter(Boolean);
+      saveVistoriaTypesOrder(newOrder);
+      if (typeof showToastNotification === 'function') {
+        showToastNotification('Ordem das abas salva!', 2000);
+      }
+    }
+    isDragging = false;
+    draggedBtn = null;
+    activePointerType = null;
+    setHintDragging(false);
+  };
+
+  const createGhostFromButton = (btn, x, y) => {
+    const rect = btn.getBoundingClientRect();
+    const clone = btn.cloneNode(true);
+    clone.classList.remove('active', 'dragging-placeholder');
+    clone.classList.add('vistoria-tab-drag-ghost');
+    clone.style.width = `${Math.max(rect.width, 54)}px`;
+    clone.style.left = `${x}px`;
+    clone.style.top = `${y}px`;
+    document.body.appendChild(clone);
+    return clone;
+  };
+
+  const moveDraggedTabToPoint = (clientX, clientY) => {
+    if (!isDragging || !draggedBtn) return;
+    if (ghostEl) {
+      ghostEl.style.left = `${clientX}px`;
+      ghostEl.style.top = `${clientY}px`;
+    }
+    const elUnder = document.elementFromPoint(clientX, clientY);
+    const targetBtn = elUnder ? elUnder.closest('#vistoriaTypeTabs .tab-btn') : null;
+    if (!targetBtn || targetBtn === draggedBtn) return;
+
+    const buttons = Array.from(container.querySelectorAll('.tab-btn'));
+    const draggedIndex = buttons.indexOf(draggedBtn);
+    const targetIndex = buttons.indexOf(targetBtn);
+    if (draggedIndex === -1 || targetIndex === -1) return;
+
+    if (draggedIndex < targetIndex) {
+      targetBtn.after(draggedBtn);
+    } else {
+      targetBtn.before(draggedBtn);
+    }
+  };
+
+  const startHold = (btn, x, y, pointerType) => {
+    cleanupDragState(false);
+    draggedBtn = btn;
+    startX = x;
+    startY = y;
+    activePointerType = pointerType;
+
+    holdTimer = setTimeout(() => {
+      if (!draggedBtn) return;
+      isDragging = true;
+      setHintDragging(true);
+      try {
+        if (navigator.vibrate) navigator.vibrate(25);
+      } catch (e) {}
+      draggedBtn.classList.add('dragging-placeholder');
+      ghostEl = createGhostFromButton(draggedBtn, startX, startY);
+    }, 350);
+  };
+
+  container.addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.tab-btn')) {
+      e.preventDefault();
+    }
+  });
+
+  container.addEventListener('touchstart', (e) => {
+    lastTouchAt = Date.now();
+    if (e.touches.length !== 1) {
+      cleanupDragState(false);
+      return;
+    }
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    const t = e.touches[0];
+    startHold(btn, t.clientX, t.clientY, 'touch');
+  }, { passive: true });
+
+  container.addEventListener('touchmove', (e) => {
+    if (activePointerType !== 'touch' || !draggedBtn || !e.touches.length) return;
+    const t = e.touches[0];
+    if (!isDragging) {
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+        cleanupDragState(false);
+      }
+      return;
+    }
+    e.preventDefault();
+    moveDraggedTabToPoint(t.clientX, t.clientY);
+  }, { passive: false });
+
+  container.addEventListener('touchend', () => {
+    lastTouchAt = Date.now();
+    if (activePointerType !== 'touch') return;
+    cleanupDragState(true);
+  });
+
+  container.addEventListener('touchcancel', () => {
+    lastTouchAt = Date.now();
+    if (activePointerType !== 'touch') return;
+    cleanupDragState(false);
+  });
+
+  container.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || activePointerType === 'touch' || (Date.now() - lastTouchAt < 600)) return;
+    const btn = e.target.closest('.tab-btn');
+    if (!btn) return;
+    startHold(btn, e.clientX, e.clientY, 'mouse');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (activePointerType !== 'mouse' || !draggedBtn) return;
+    if (!isDragging) {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) {
+        cleanupDragState(false);
+      }
+      return;
+    }
+    e.preventDefault();
+    moveDraggedTabToPoint(e.clientX, e.clientY);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (activePointerType !== 'mouse') return;
+    cleanupDragState(true);
+  });
+}
+
 if (vistoriaTypeTabs) {
   vistoriaTypeTabs.addEventListener('click', (event) => {
+    if (Date.now() < suppressNextVistoriaTabClickUntil) return;
     const btn = event.target.closest('.tab-btn');
     if (!btn) return;
     selectedType = btn.dataset.type || '';
@@ -1272,6 +1571,7 @@ if (vistoriaTypeTabs) {
     });
     if (typeInput) typeInput.value = selectedType;
     if (formCard) formCard.hidden = !Boolean(selectedType);
+    syncSurveyValueFieldVisibility(selectedType);
     
     updateVistoriaFormTitle();
     updateCompanyReportTemplateUI();
@@ -1841,13 +2141,13 @@ function updateHomeSummary() {
     ? allStatsItems
     : allStatsItems.filter(item => (item.companyId || 'empresa-1') === selectedHomeSummaryCompanyId);
 
-  // Vistorias com valor vs Vistorias Extras (sem valor ou valor <= 0)
-  const vistoriasComValor = statsItems.filter(item => Number(item.value) > 0);
-  const vistoriasExtras = statsItems.filter(item => !item.value || Number(item.value) <= 0 || isNaN(Number(item.value)));
+  // Vistorias com valor vs Vistorias Extras (sem valor, valor <= 0 ou tipos sem custo)
+  const vistoriasComValor = statsItems.filter(item => getEffectiveVistoriaValue(item) > 0);
+  const vistoriasExtras = statsItems.filter(item => getEffectiveVistoriaValue(item) <= 0);
 
   const countComValor = vistoriasComValor.length;
   const countExtras = vistoriasExtras.length;
-  const totalValue = statsItems.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+  const totalValue = statsItems.reduce((sum, item) => sum + getEffectiveVistoriaValue(item), 0);
   const uniqueDays = new Set(statsItems.map((item) => item.day)).size;
   const lastRecord = statsItems.length ? (statsItems[0].date ? formatDateString(statsItems[0].date) : (statsItems[0].createdAt || '—')) : '—';
 
@@ -1862,9 +2162,9 @@ function updateHomeSummary() {
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; width: 100%;">
           ${companies.map(c => {
             const cItems = allStatsItems.filter(i => (i.companyId || 'empresa-1') === c.id);
-            const cComValor = cItems.filter(i => Number(i.value) > 0).length;
-            const cExtras = cItems.filter(i => !i.value || Number(i.value) <= 0 || isNaN(Number(i.value))).length;
-            const cTotal = cItems.reduce((sum, i) => sum + (Number(i.value) || 0), 0);
+            const cComValor = cItems.filter(i => getEffectiveVistoriaValue(i) > 0).length;
+            const cExtras = cItems.filter(i => getEffectiveVistoriaValue(i) <= 0).length;
+            const cTotal = cItems.reduce((sum, i) => sum + getEffectiveVistoriaValue(i), 0);
             const isSelected = selectedHomeSummaryCompanyId === c.id;
             const cColor = c.color || '#2563eb';
             return `
@@ -2001,6 +2301,9 @@ function handleMenuButtonClick(targetDay) {
       }
       const typeInputEl = document.getElementById('typeInput');
       if (typeInputEl) typeInputEl.value = '';
+      renderVistoriaTypeTabs();
+      setupVistoriaTabsDragAndDrop();
+      syncSurveyValueFieldVisibility('');
       updateVistoriaFormTitle();
     }
     
@@ -2137,6 +2440,8 @@ function initializeApp() {
     ensureAuthentication();
     registerServiceWorker();
     setupNetworkStatusMonitor();
+    renderVistoriaTypeTabs();
+    setupVistoriaTabsDragAndDrop();
     updateFormState();
     populateProviderSelect();
     render();
@@ -2181,8 +2486,8 @@ function saveItem(event) {
   const providerId = providerSelect.value;
   const selectedInsurer = insurers.find((insurer) => insurer.id === providerId);
   const provider = selectedInsurer ? selectedInsurer.name : '';
-  const value = selectedInsurer ? selectedInsurer.price : parseFloat(valueInput.value) || 0;
   const type = typeInput ? typeInput.value : 'Inicial';
+  const value = isNoCostVistoriaType(type) ? 0 : (selectedInsurer ? selectedInsurer.price : parseFloat(valueInput.value) || 0);
 
   // Read oficina
   const oficinaSelect = document.getElementById('itemOficinaSelect');
@@ -2910,9 +3215,9 @@ function isItemForDay(item, targetDay) {
   }
 
   const statsItems = items.filter(item => item.clearedFromWeek !== true);
-  const vistoriasComValor = statsItems.filter(item => Number(item.value) > 0);
-  const vistoriasExtras = statsItems.filter(item => !item.value || Number(item.value) <= 0 || isNaN(Number(item.value)));
-  const totalValue = statsItems.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+  const vistoriasComValor = statsItems.filter(item => getEffectiveVistoriaValue(item) > 0);
+  const vistoriasExtras = statsItems.filter(item => getEffectiveVistoriaValue(item) <= 0);
+  const totalValue = statsItems.reduce((sum, item) => sum + getEffectiveVistoriaValue(item), 0);
   const uniqueDays = new Set(statsItems.map((item) => item.day)).size;
   const lastRecord = statsItems.length ? (statsItems[0].date ? formatDateString(statsItems[0].date) : (statsItems[0].createdAt || '—')) : '—';
 
@@ -2975,7 +3280,7 @@ function isItemForDay(item, targetDay) {
           <div class="item-details">
             <strong class="item-provider">${escapeHtml(item.provider || 'Sem seguradora')}</strong>
             <span class="item-meta">· 📅 ${escapeHtml(dataCriacao)}</span>
-            <strong class="item-value">· R$ ${escapeHtml(Number(item.value).toFixed(2).replace('.', ','))}</strong>
+            <strong class="item-value">· ${isNoCostVistoriaType(item.type) ? 'Sem custo' : `R$ ${escapeHtml(getEffectiveVistoriaValue(item).toFixed(2).replace('.', ','))}`}</strong>
             <span class="${badgeClass}" style="margin-left: 6px;">
               ${escapeHtml(item.type || 'Inicial')}
             </span>
@@ -3034,7 +3339,11 @@ function renderReport(filteredItems) {
     `;
 
     companies.forEach(c => {
-      const cItems = allWeekItems.filter(i => (i.companyId || 'empresa-1') === c.id);
+      const cItems = allWeekItems.filter(i => {
+        if ((i.companyId || 'empresa-1') !== c.id) return false;
+        if (isCompanyRL(c.id)) return getEffectiveVistoriaValue(i) > 0;
+        return true;
+      });
       const isAct = selectedReportCompanyId === c.id;
       const cColor = c.color || '#2563eb';
       tabsHtml += `
@@ -3050,12 +3359,7 @@ function renderReport(filteredItems) {
   const totals = days.map((day) => {
     const itemsForDay = items.filter((item) => {
       if (item.day !== day) return false;
-      if (item.clearedFromWeek === true) return false;
-      if (selectedReportCompanyId !== 'Todas') {
-        const cId = item.companyId || 'empresa-1';
-        if (cId !== selectedReportCompanyId) return false;
-      }
-      return true;
+      return shouldIncludeInWeeklyReportTable(item, selectedReportCompanyId);
     });
     itemsForDay.sort((a, b) => a.id.localeCompare(b.id));
 
@@ -3066,7 +3370,7 @@ function renderReport(filteredItems) {
       day,
       visits: itemsForDay.length,
       platesHtml,
-      value: itemsForDay.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
+      value: itemsForDay.reduce((sum, item) => sum + getEffectiveVistoriaValue(item), 0)
     };
   });
 
@@ -3520,10 +3824,9 @@ function handleAction(action, id) {
   editingId = item.id;
   plateInput.value = item.plate || '';
   providerSelect.value = item.providerId || '';
-  valueInput.value = item.value || '';
-  
   selectedType = item.type || 'Inicial';
   if (typeInput) typeInput.value = selectedType;
+  valueInput.value = isNoCostVistoriaType(selectedType) ? '0.00' : (item.value || '');
 
   const isWeekdayBeforeEdit = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].includes(selectedDay);
   if (!isWeekdayBeforeEdit) {
@@ -3539,6 +3842,8 @@ function handleAction(action, id) {
     selectCompany(item.companyId);
   }
   if (formCard) formCard.hidden = false;
+  syncSurveyValueFieldVisibility(selectedType);
+  renderVistoriaTypeTabs();
   
   if (vistoriaTypeTabs) {
     vistoriaTypeTabs.querySelectorAll('.tab-btn').forEach((b) => {
@@ -3719,6 +4024,7 @@ function updateFormDisplay() {
   const isWeekday = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].includes(selectedDay);
   const hasSelectedType = Boolean(selectedType);
   if (formCard) formCard.hidden = !(isWeekday && hasSelectedType);
+  syncSurveyValueFieldVisibility(selectedType);
   if (recordsCard) recordsCard.hidden = !isWeekday && selectedDay !== 'Todas as vistorias';
   if (reportCard) reportCard.hidden = selectedDay !== 'Total da semana';
   
@@ -3819,8 +4125,9 @@ function selectInsurer(insurer) {
     providerSelect.value = insurer.id;
   }
   if (valueInput) {
-    valueInput.value = insurer.price.toFixed(2);
+    valueInput.value = isNoCostVistoriaType(selectedType) ? '0.00' : insurer.price.toFixed(2);
   }
+  syncSurveyValueFieldVisibility(selectedType);
   updateInsurerButtonsHighlight();
 }
 
@@ -6310,7 +6617,7 @@ function generateWeeklyReportPDF() {
     const itemsForDay = items.filter((item) => {
       if (item.day !== day) return false;
       if (item.clearedFromWeek === true) return false;
-      if ((Number(item.value) || 0) <= 0) return false;
+      if (getEffectiveVistoriaValue(item) <= 0) return false;
       if (selectedReportCompanyId !== 'Todas') {
         const cId = item.companyId || 'empresa-1';
         if (cId !== selectedReportCompanyId) return false;
@@ -6327,7 +6634,7 @@ function generateWeeklyReportPDF() {
     itemsForDay.sort((a, b) => a.id.localeCompare(b.id));
 
     grandTotalVisits += itemsForDay.length;
-    const dayValue = itemsForDay.reduce((sum, item) => sum + (Number(item.value) || 0), 0);
+    const dayValue = itemsForDay.reduce((sum, item) => sum + getEffectiveVistoriaValue(item), 0);
     grandTotalValue += dayValue;
 
     // Format vistorias on numbered lines in ascending order: "1. ABC-1234", "2. DEF-5678", ...
