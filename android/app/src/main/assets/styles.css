@@ -717,6 +717,17 @@ input, select, textarea {
   white-space: nowrap;
 }
 
+.badge-fotos {
+  background: #f0fdfa;
+  color: #0f766e;
+  border: 1px solid #5eead4;
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 /* Vistoria Type Tabs Card - Mais compacto */
 #vistoriaTypeTabsCard {
   margin-top: 6px !important;

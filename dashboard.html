@@ -17,7 +17,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <link rel="stylesheet" href="styles.css?v=2554" />
+    <link rel="stylesheet" href="styles.css?v=2555" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -126,6 +126,10 @@
             <button class="tab-btn" type="button" data-type="Vistoria final">
               <div class="tab-btn-icon-box">🏁</div>
               <span class="tab-btn-label">Vistoria Final</span>
+            </button>
+            <button class="tab-btn" type="button" data-type="+ Fotos">
+              <div class="tab-btn-icon-box">📸</div>
+              <span class="tab-btn-label">+ Fotos</span>
             </button>
           </div>
         </section>
@@ -552,7 +556,7 @@
               <span style="font-size: 1.4rem;">📱</span>
               <div>
                 <div style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Versão em Uso</div>
-                <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.55.4</div>
+                <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.55.5</div>
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 6px;">
@@ -568,7 +572,7 @@
             <div style="display: flex; align-items: center; gap: 6px; color: #475569;">
               <span>🌐</span>
               <span>Servidor (version.json):</span>
-              <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.55.4</strong>
+              <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.55.5</strong>
             </div>
             <button type="button" onclick="checkForSystemUpdates(true)" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-weight: 700; font-size: 0.72rem; padding: 3px 8px; border-radius: 5px; cursor: pointer;">
               🔍 Checar
@@ -580,7 +584,7 @@
           </button>
 
           <button id="downloadApkBtn" type="button" onclick="baixarApkAtualizado(event)" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; background: #059669; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; box-sizing: border-box; box-shadow: 0 2px 4px rgba(5,150,105,0.25);">
-            📥 Baixar APK Atualizado (v2.55.4)
+            📥 Baixar APK Atualizado (v2.55.5)
           </button>
 
           <button id="downloadOpenCamera2Btn" type="button" onclick="baixarOpenCamera2Apk(event)" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; background: #7c3aed; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; box-sizing: border-box; box-shadow: 0 2px 4px rgba(124,58,237,0.25);">
@@ -1539,7 +1543,7 @@
 
     <!-- JSZIP CDN for client-side ZIP packaging -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-    <script src="app.js?v=2554"></script>
+    <script src="app.js?v=2555"></script>
   
     <!-- MODAL DE AGENDAR VISTORIA COM SEGURADO (WHATSAPP) -->
     <div id="agendarVistoriaModal" class="photo-modal-overlay" style="display: none; z-index: 10020; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(4px);">

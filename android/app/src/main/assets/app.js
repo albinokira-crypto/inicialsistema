@@ -47,7 +47,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.4';
+let CURRENT_APP_VERSION = 'v2.55.5';
 try {
   localStorage.removeItem('gestao_app_theme');
   document.documentElement.removeAttribute('data-theme');
@@ -747,13 +747,14 @@ const DEFAULT_VISTORIA_TYPES_META = [
   { type: 'Complemento', icon: '➕', label: 'Complem.' },
   { type: 'Pós entrega', icon: '📦', label: 'Pós entrega' },
   { type: 'Vistoria Rio log', icon: '🚛', label: 'Rio Log' },
-  { type: 'Vistoria final', icon: '🏁', label: 'Vistoria Final' }
+  { type: 'Vistoria final', icon: '🏁', label: 'Vistoria Final' },
+  { type: '+ Fotos', icon: '📸', label: '+ Fotos' }
 ];
 
 function isNoCostVistoriaType(type) {
   if (!type) return false;
   const norm = String(type).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return norm === 'vistoria final' || norm === 'complemento' || norm === 'pos entrega';
+  return norm === 'vistoria final' || norm === 'complemento' || norm === 'pos entrega' || norm === '+ fotos' || norm === 'fotos';
 }
 window.isNoCostVistoriaType = isNoCostVistoriaType;
 
@@ -881,7 +882,8 @@ function renderVistoriaOrSupervisaoCard(entry) {
     'Complemento': 'badge-complemento',
     'Pós entrega': 'badge-pos',
     'Vistoria Rio log': 'badge-riolog',
-    'Vistoria final': 'badge-final'
+    'Vistoria final': 'badge-final',
+    '+ Fotos': 'badge-fotos'
   };
 
   if (entry.isSupervisao) {
@@ -1345,7 +1347,8 @@ function updateVistoriaFormTitle() {
     'Complemento': 'badge-complemento',
     'Pós entrega': 'badge-pos',
     'Vistoria Rio log': 'badge-riolog',
-    'Vistoria final': 'badge-final'
+    'Vistoria final': 'badge-final',
+    '+ Fotos': 'badge-fotos'
   };
   const typeIcons = {
     'Inicial': '🚗',
@@ -1356,7 +1359,8 @@ function updateVistoriaFormTitle() {
     'Complemento': '➕',
     'Pós entrega': '📦',
     'Vistoria Rio log': '🚛',
-    'Vistoria final': '🏁'
+    'Vistoria final': '🏁',
+    '+ Fotos': '📸'
   };
 
   const badgeClass = badgeClasses[typeName] || 'badge-inicial';
@@ -3259,7 +3263,8 @@ function isItemForDay(item, targetDay) {
     'Complemento': 'badge-complemento',
     'Pós entrega': 'badge-pos',
     'Vistoria Rio log': 'badge-riolog',
-    'Vistoria final': 'badge-final'
+    'Vistoria final': 'badge-final',
+    '+ Fotos': 'badge-fotos'
   };
 
   itemList.innerHTML = filtered.map((item) => {
@@ -3589,31 +3594,38 @@ function getSurveyText(id) {
       displayDate = `${d}/${m}`;
     }
     sections.push(`Vistoria Realizada em : ${displayDate}`);
-    sections.push(`Complementos:`);
 
     const trocasVal = (details.trocas || item.trocas || '').trim();
     const reparosVal = (details.reparos || item.reparos || '').trim();
 
-    let partsLines = [];
-    if (trocasVal) {
-      partsLines.push(`Trocas:\n${trocasVal}`);
-    } else {
-      partsLines.push(`Trocas:`);
-    }
+    if (trocasVal || reparosVal) {
+      sections.push(`Complementos:`);
 
-    if (reparosVal) {
-      partsLines.push(`Reparos:\n${reparosVal}`);
-    } else {
-      partsLines.push(`Reparos:`);
+      let partsLines = [];
+      if (trocasVal) {
+        partsLines.push(`Trocas:\n${trocasVal}`);
+      }
+      if (reparosVal) {
+        partsLines.push(`Reparos:\n${reparosVal}`);
+      }
+      sections.push(partsLines.join('\n\n'));
     }
-    sections.push(partsLines.join('\n\n'));
 
     const obsVal = (details.obs || details.conteudoLivre || '').trim();
     if (obsVal) {
       sections.push(`Obs.: ${obsVal}`);
-    } else {
-      sections.push(`Obs.:`);
     }
+
+    return sections.join('\n\n');
+  } else if (item.type === '+ Fotos') {
+    sections.push(`${item.plate || ''} - ${item.provider || 'Sem seguradora'} - ${item.oficinaName || 'Sem oficina'}`);
+
+    const obsVal = (details.obs || details.conteudoLivre || '').trim();
+    if (obsVal) {
+      sections.push(`Obs.: ${obsVal}`);
+    }
+
+    sections.push('Seguem imagens solicitadas');
 
     return sections.join('\n\n');
   } else {
@@ -4946,6 +4958,8 @@ function renderDynamicSurveyFields() {
       </label>
     `;
     fieldsHtml = reclamacaoHtml + obsHtml;
+  } else if (selectedType === '+ Fotos') {
+    fieldsHtml = obsHtml;
   } else if (selectedType === 'Vistoria final') {
     const finalChecklistHtml = `
       <div class="form-toggle-field">
