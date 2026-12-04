@@ -12,10 +12,6 @@ function backToHomeMenu() {
   selectedTodasVistoriasDateFilter = 'Todas';
   todasVistoriasOficinaSearchQuery = '';
   selectedVistoriaOficina = 'Todas';
-  const vOfInput = document.getElementById('vistoriaOficinaComboboxInput');
-  if (vOfInput) vOfInput.value = '';
-  const vOfClear = document.getElementById('vistoriaOficinaComboboxClearBtn');
-  if (vOfClear) vOfClear.style.display = 'none';
   selectedDay = getAutomaticDayOfWeek() || 'Segunda';
   editingId = null;
   selectedType = '';
@@ -29,6 +25,10 @@ function backToHomeMenu() {
   const supPlateClearEl = document.getElementById('supervisaoPlateSearchClearBtn');
   if (supPlateInputEl) supPlateInputEl.value = '';
   if (supPlateClearEl) supPlateClearEl.style.display = 'none';
+  const ofSearchInputEl = document.getElementById('oficinaSearchInput');
+  const ofSearchClearEl = document.getElementById('oficinaSearchClearBtn');
+  if (ofSearchInputEl) ofSearchInputEl.value = '';
+  if (ofSearchClearEl) ofSearchClearEl.style.display = 'none';
 
   showWelcomeScreen();
   if (typeof window.scrollTo === 'function') {
@@ -47,7 +47,52 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.5';
+let CURRENT_APP_VERSION = 'v2.55.6';
+
+function normalizeSearchText(value) {
+  if (!value) return '';
+  return String(value)
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+function getRecordOficinaDisplayName(record) {
+  if (!record) return '';
+  const ofObj = record.oficinaId != null
+    ? oficinas.find(o => String(o.id) === String(record.oficinaId))
+    : null;
+  return (ofObj ? ofObj.name : '') || record.oficinaName || '';
+}
+
+function getRecordOficinaSearchText(record) {
+  if (!record) return '';
+  const ofObj = record.oficinaId != null
+    ? oficinas.find(o => String(o.id) === String(record.oficinaId))
+    : null;
+  return `${record.oficinaName || ''} ${ofObj ? ofObj.name : ''}`.trim();
+}
+
+function matchesUnifiedQuery(rawQuery, textParts, cleanParts = []) {
+  const qNorm = normalizeSearchText(rawQuery);
+  if (!qNorm) return true;
+  const qClean = qNorm.replace(/[^a-z0-9]/g, '');
+  const normalizedParts = (textParts || []).map(p => normalizeSearchText(p)).filter(Boolean);
+  const combined = normalizedParts.join(' ');
+  if (combined.includes(qNorm)) return true;
+  if (qClean) {
+    const cleanCandidates = [...(cleanParts || []), ...normalizedParts];
+    if (cleanCandidates.some(p => normalizeSearchText(p).replace(/[^a-z0-9]/g, '').includes(qClean))) {
+      return true;
+    }
+  }
+  const tokens = qNorm.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1 && tokens.every(t => combined.includes(t))) {
+    return true;
+  }
+  return false;
+}
 try {
   localStorage.removeItem('gestao_app_theme');
   document.documentElement.removeAttribute('data-theme');
@@ -1213,14 +1258,17 @@ form.addEventListener('submit', saveItem);
 
 let searchInputDebounce = null;
 if (searchInput) {
-  searchInput.addEventListener('input', () => {
+  const triggerMainSearch = () => {
     if (clearSearchButton) {
       clearSearchButton.hidden = !searchInput.value.trim();
     }
     if (searchInputDebounce) clearTimeout(searchInputDebounce);
     searchInputDebounce = setTimeout(() => {
       render();
-    }, 120);
+    }, 100);
+  };
+  ['input', 'keyup', 'change', 'paste', 'search'].forEach(evt => {
+    searchInput.addEventListener(evt, triggerMainSearch);
   });
 }
 
@@ -1758,19 +1806,7 @@ function setupOficinaCombobox({
   });
 }
 
-// Inicializa o combobox na Supervisão
-setupOficinaCombobox({
-  inputId: 'supervisaoOficinaComboboxInput',
-  clearBtnId: 'supervisaoOficinaComboboxClearBtn',
-  toggleBtnId: 'supervisaoOficinaComboboxToggleBtn',
-  listId: 'supervisaoOficinaComboboxList',
-  getItems: () => supervisoes,
-  getSelectedOficina: () => selectedSupervisaoOficina,
-  setSelectedOficina: (val) => { selectedSupervisaoOficina = val; },
-  onSelectionChange: () => renderSupervisaoReport()
-});
-
-// Inicializa a pesquisa por placa na Supervisão com suporte a múltiplos eventos
+// Inicializa a pesquisa unificada na Supervisão (placa, veículo ou oficina)
 function setupSupervisaoPlateSearch() {
   const supPlateInput = document.getElementById('supervisaoPlateSearchInput');
   const supPlateClearBtn = document.getElementById('supervisaoPlateSearchClearBtn');
@@ -1778,13 +1814,13 @@ function setupSupervisaoPlateSearch() {
     supPlateInput.dataset.searchListenerAttached = 'true';
     let supDebounce = null;
     const triggerSearch = () => {
-      if (supPlateClearBtn) supPlateClearBtn.style.display = supPlateInput.value.trim() ? 'block' : 'none';
+      if (supPlateClearBtn) supPlateClearBtn.style.display = supPlateInput.value.trim() ? 'flex' : 'none';
       if (supDebounce) clearTimeout(supDebounce);
       supDebounce = setTimeout(() => {
         renderSupervisaoReport();
       }, 50);
     };
-    ['input', 'keyup', 'change', 'paste'].forEach(evt => {
+    ['input', 'keyup', 'change', 'paste', 'search'].forEach(evt => {
       supPlateInput.addEventListener(evt, triggerSearch);
     });
   }
@@ -1800,17 +1836,35 @@ function setupSupervisaoPlateSearch() {
 }
 setupSupervisaoPlateSearch();
 
-// Inicializa o combobox em Todas as Vistorias
-setupOficinaCombobox({
-  inputId: 'vistoriaOficinaComboboxInput',
-  clearBtnId: 'vistoriaOficinaComboboxClearBtn',
-  toggleBtnId: 'vistoriaOficinaComboboxToggleBtn',
-  listId: 'vistoriaOficinaComboboxList',
-  getItems: () => items,
-  getSelectedOficina: () => selectedVistoriaOficina,
-  setSelectedOficina: (val) => { selectedVistoriaOficina = val; },
-  onSelectionChange: () => render()
-});
+// Inicializa a pesquisa dedicada na aba Oficinas (somente nome da oficina)
+function setupOficinaSearch() {
+  const ofInput = document.getElementById('oficinaSearchInput');
+  const ofClearBtn = document.getElementById('oficinaSearchClearBtn');
+  if (ofInput && !ofInput.dataset.searchListenerAttached) {
+    ofInput.dataset.searchListenerAttached = 'true';
+    let ofDebounce = null;
+    const triggerSearch = () => {
+      if (ofClearBtn) ofClearBtn.style.display = ofInput.value.trim() ? 'flex' : 'none';
+      if (ofDebounce) clearTimeout(ofDebounce);
+      ofDebounce = setTimeout(() => {
+        renderOficinas();
+      }, 50);
+    };
+    ['input', 'keyup', 'change', 'paste', 'search'].forEach(evt => {
+      ofInput.addEventListener(evt, triggerSearch);
+    });
+  }
+  if (ofClearBtn && ofInput && !ofClearBtn.dataset.searchListenerAttached) {
+    ofClearBtn.dataset.searchListenerAttached = 'true';
+    ofClearBtn.addEventListener('click', () => {
+      ofInput.value = '';
+      ofClearBtn.style.display = 'none';
+      ofInput.focus();
+      renderOficinas();
+    });
+  }
+}
+setupOficinaSearch();
 
 if (shareSupervisaoTextButton) {
   shareSupervisaoTextButton.addEventListener('click', () => {
@@ -2274,16 +2328,16 @@ function handleMenuButtonClick(targetDay) {
       selectedTodasVistoriasDateFilter = 'Todas';
       todasVistoriasOficinaSearchQuery = '';
       selectedVistoriaOficina = 'Todas';
-      const vOfInput = document.getElementById('vistoriaOficinaComboboxInput');
-      if (vOfInput) vOfInput.value = '';
-      const vOfClear = document.getElementById('vistoriaOficinaComboboxClearBtn');
-      if (vOfClear) vOfClear.style.display = 'none';
       if (typeof searchInput !== 'undefined' && searchInput) {
         searchInput.value = '';
         if (typeof clearSearchButton !== 'undefined' && clearSearchButton) clearSearchButton.hidden = true;
       }
     } else {
       selectedDay = targetDay;
+      if (targetDay === 'Todas as vistorias' && typeof searchInput !== 'undefined' && searchInput) {
+        searchInput.value = '';
+        if (typeof clearSearchButton !== 'undefined' && clearSearchButton) clearSearchButton.hidden = true;
+      }
     }
     
     if (['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].includes(selectedDay)) {
@@ -2336,6 +2390,11 @@ function handleMenuButtonClick(targetDay) {
     } else if (selectedDay === 'Seguradoras') {
       renderInsurers();
     } else if (selectedDay === 'Oficinas') {
+      const ofSearchEl = document.getElementById('oficinaSearchInput');
+      const ofClearEl = document.getElementById('oficinaSearchClearBtn');
+      if (ofSearchEl) ofSearchEl.value = '';
+      if (ofClearEl) ofClearEl.style.display = 'none';
+      setupOficinaSearch();
       renderOficinas();
     }
 
@@ -2357,10 +2416,6 @@ window.backToHomeMenu = function() {
   selectedTodasVistoriasDateFilter = 'Todas';
   todasVistoriasOficinaSearchQuery = '';
   selectedVistoriaOficina = 'Todas';
-  const vOfInput = document.getElementById('vistoriaOficinaComboboxInput');
-  if (vOfInput) vOfInput.value = '';
-  const vOfClear = document.getElementById('vistoriaOficinaComboboxClearBtn');
-  if (vOfClear) vOfClear.style.display = 'none';
   selectedDay = getAutomaticDayOfWeek() || 'Segunda';
   editingId = null;
   selectedType = '';
@@ -2374,6 +2429,10 @@ window.backToHomeMenu = function() {
   const supPlateClearEl = document.getElementById('supervisaoPlateSearchClearBtn');
   if (supPlateInputEl) supPlateInputEl.value = '';
   if (supPlateClearEl) supPlateClearEl.style.display = 'none';
+  const ofSearchInputEl = document.getElementById('oficinaSearchInput');
+  const ofSearchClearEl = document.getElementById('oficinaSearchClearBtn');
+  if (ofSearchInputEl) ofSearchInputEl.value = '';
+  if (ofSearchClearEl) ofSearchClearEl.style.display = 'none';
 
   showWelcomeScreen();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2464,6 +2523,7 @@ function initAppWithDOM() {
   attachMenuListeners();
   attachGlobalEventListeners();
   setupSupervisaoPlateSearch();
+  setupOficinaSearch();
 }
 
 if (window.AndroidInterface || window.location.protocol === 'file:') {
@@ -2586,16 +2646,12 @@ function saveItem(event) {
   updateInsurerButtonsHighlight();
   editingId = null;
 
-  // Limpa filtro de busca e oficina conflitante para que o item recém-salvo não suma da tela
+  // Limpa filtro de busca para que o item recém-salvo apareça normalmente
   if (typeof searchInput !== 'undefined' && searchInput) {
     searchInput.value = '';
     if (typeof clearSearchButton !== 'undefined' && clearSearchButton) clearSearchButton.hidden = true;
   }
-  if (selectedVistoriaOficina && selectedVistoriaOficina !== 'Todas' && selectedVistoriaOficina !== oficinaId) {
-    selectedVistoriaOficina = 'Todas';
-    const vOfInput = document.getElementById('vistoriaOficinaComboboxInput');
-    if (vOfInput) vOfInput.value = '';
-  }
+  selectedVistoriaOficina = 'Todas';
 
   updateFormState();
   updateFormDisplay();
@@ -2659,6 +2715,10 @@ function render() {
   }
 
   if (isTodasVistorias) {
+    const searchActionsEl = recordsCard ? recordsCard.querySelector('.search-actions') : null;
+    if (searchActionsEl) {
+      searchActionsEl.style.display = (showOficinasInTodasVistorias && !query.trim()) ? 'none' : 'flex';
+    }
     clearSearchButton.hidden = !query;
     installButton.hidden = !deferredPrompt;
 
@@ -2693,36 +2753,27 @@ function render() {
     }
 
     // =========================================================================
-    // CASO 1: BUSCA GLOBAL POR DIGITAÇÃO (Placa, Seguradora, Dia, Oficina, etc.)
+    // CASO 1: BUSCA GLOBAL POR DIGITAÇÃO (Placa, Oficina, Seguradora, Dia, etc.)
     // =========================================================================
-    if (query) {
-      const q = query.trim().toLowerCase();
-      const qClean = q.replace(/[^a-z0-9]/gi, '');
-
+    if (query.trim()) {
       const filteredVistorias = items.filter(item => {
         const dStr = item.date ? formatDateString(item.date) : '';
-        const ofName = item.oficinaName || (oficinas.find(o => o.id === item.oficinaId) ? oficinas.find(o => o.id === item.oficinaId).name : '');
-        const plateRaw = (item.plate || '').toLowerCase();
-        const plateClean = plateRaw.replace(/[^a-z0-9]/gi, '');
-        const fullText = `${item.date || ''} ${dStr} ${item.day || ''} ${plateRaw} ${item.provider || ''} ${item.type || ''} ${ofName} ${JSON.stringify(item.details || {})}`.toLowerCase();
-        
-        if (fullText.includes(q)) return true;
-        if (qClean && plateClean.includes(qClean)) return true;
-        return false;
+        const ofSearch = getRecordOficinaSearchText(item);
+        return matchesUnifiedQuery(
+          query,
+          [item.date, dStr, item.day, item.plate, item.provider, item.type, ofSearch, JSON.stringify(item.details || {})],
+          [item.plate]
+        );
       });
 
       const filteredSupervisoes = supervisoes.filter(s => {
         const dStr = s.date ? formatDateString(s.date) : '';
-        const ofName = s.oficinaName || (oficinas.find(o => o.id === s.oficinaId) ? oficinas.find(o => o.id === s.oficinaId).name : '');
-        const vehRaw = (s.vehicle || '').toLowerCase();
-        const plateRaw = (s.plate || '').toLowerCase();
-        const vehClean = vehRaw.replace(/[^a-z0-9]/gi, '');
-        const plateClean = plateRaw.replace(/[^a-z0-9]/gi, '');
-        const fullText = `${s.date || ''} ${dStr} ${s.day || ''} ${vehRaw} ${plateRaw} ${s.attended || ''} ${s.stage || ''} ${ofName} ${s.parts || ''} ${s.other || ''}`.toLowerCase();
-
-        if (fullText.includes(q)) return true;
-        if (qClean && (plateClean.includes(qClean) || vehClean.includes(qClean))) return true;
-        return false;
+        const ofSearch = getRecordOficinaSearchText(s);
+        return matchesUnifiedQuery(
+          query,
+          [s.date, dStr, s.day, s.vehicle, s.plate, s.attended, s.stage, ofSearch, s.parts, s.other],
+          [s.plate, s.vehicle]
+        );
       });
 
       // Alterna automaticamente para a aba com resultados se a aba atual estiver vazia
@@ -2860,8 +2911,8 @@ function render() {
     // CASO 3: EXIBIR LISTA DE OFICINAS (Quando showOficinasInTodasVistorias === true)
     // =========================================================================
     if (showOficinasInTodasVistorias) {
-      const ofQuery = (todasVistoriasOficinaSearchQuery || '').trim().toLowerCase();
-      const filteredOficinas = ofQuery ? oficinas.filter(o => o.name.toLowerCase().includes(ofQuery)) : oficinas;
+      const ofQuery = normalizeSearchText(todasVistoriasOficinaSearchQuery || '');
+      const filteredOficinas = ofQuery ? oficinas.filter(o => normalizeSearchText(o.name).includes(ofQuery)) : oficinas;
 
       itemList.innerHTML = `
         <li style="list-style: none; grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; width: 100%; box-sizing: border-box;">
@@ -3159,11 +3210,12 @@ function isItemForDay(item, targetDay) {
 }
 
   // Normal filtering for regular vistorias na aba Vistorias
-  const vistoriaOficinaInput = document.getElementById('vistoriaOficinaComboboxInput');
-  const vistoriaOficinaText = vistoriaOficinaInput ? vistoriaOficinaInput.value.trim().toLowerCase() : '';
+  const searchActionsEl = recordsCard ? recordsCard.querySelector('.search-actions') : null;
+  if (searchActionsEl) {
+    searchActionsEl.style.display = 'flex';
+  }
 
-  const qRaw = (query || '').trim().toLowerCase();
-  const qClean = qRaw.replace(/[^a-z0-9]/gi, '');
+  const qRaw = (query || '').trim();
 
   const activeDay = selectedDay || getAutomaticDayOfWeek() || 'Segunda';
 
@@ -3180,21 +3232,15 @@ function isItemForDay(item, targetDay) {
       return false;
     }
 
-    // 4. Filtro por oficina caso selecionada
-    if (selectedVistoriaOficina && selectedVistoriaOficina !== 'Todas' && item.oficinaId !== selectedVistoriaOficina && !isRecentlySaved) {
-      return false;
-    }
-    if (vistoriaOficinaText && selectedVistoriaOficina === 'Todas' && !vistoriaOficinaText.startsWith('🏢') && !isRecentlySaved) {
-      const ofName = (item.oficinaName || '').toLowerCase();
-      if (!ofName.includes(vistoriaOficinaText)) return false;
-    }
-
-    // 5. Busca rápida com suporte a placa sem traço/espaço
+    // 4. Pesquisa unificada por placa, oficina, seguradora, tipo ou dia/data
     if (qRaw) {
-      const itemPlate = (item.plate || '').toLowerCase();
-      const itemPlateClean = itemPlate.replace(/[^a-z0-9]/gi, '');
-      const full = `${item.date || ''} ${item.day || ''} ${itemPlate} ${item.provider || ''} ${item.oficinaName || ''} ${item.type || ''}`.toLowerCase();
-      const matchesQ = full.includes(qRaw) || (qClean && itemPlateClean.includes(qClean));
+      const ofSearch = getRecordOficinaSearchText(item);
+      const dStr = item.date ? formatDateString(item.date) : '';
+      const matchesQ = matchesUnifiedQuery(
+        qRaw,
+        [item.date, dStr, item.day, item.plate, item.provider, ofSearch, item.type],
+        [item.plate]
+      );
       if (!matchesQ) return false;
     }
 
@@ -3275,6 +3321,7 @@ function isItemForDay(item, targetDay) {
     const itemVType = item.vehicleType || (isMotoItem ? 'moto' : vpDetectVehicleTypeFromText(item.plate || item.vehicle || ''));
     const itemIcon = itemVType === 'moto' ? '🏍️' : (itemVType === 'caminhao' ? '🚛' : (itemVType === 'picape' ? '🛻' : '🚗'));
     const partsLabel = itemVType === 'moto' ? 'Partes da Moto' : (itemVType === 'caminhao' ? 'Partes do Caminhão' : (itemVType === 'picape' ? 'Partes da Picape' : 'Partes do Veículo'));
+    const itemOficinaDisplay = getRecordOficinaDisplayName(item);
 
     return `
       <li class="item-card compact-item-card">
@@ -3289,7 +3336,7 @@ function isItemForDay(item, targetDay) {
             <span class="${badgeClass}" style="margin-left: 6px;">
               ${escapeHtml(item.type || 'Inicial')}
             </span>
-            ${item.oficinaName ? `<div class="item-meta" style="margin-top: 4px; color: var(--color-slate-700);">Oficina: <strong>${escapeHtml(item.oficinaName)}</strong></div>` : ''}
+            ${itemOficinaDisplay ? `<div class="item-meta" style="margin-top: 4px; color: var(--color-slate-700);">Oficina: <strong>${escapeHtml(itemOficinaDisplay)}</strong></div>` : ''}
             <div style="font-size: 0.72rem; color: #64748b; margin-top: 3px;">🕒 Atualizado: ${escapeHtml(dataAtualizacao)}</div>
           </div>
         </div>
@@ -4312,9 +4359,21 @@ function cancelOficinaEdit() {
 
 function renderOficinas() {
   if (!oficinaList) return;
+  setupOficinaSearch();
 
-  oficinaList.innerHTML = oficinas.length
-    ? oficinas.map((oficina) => {
+  const ofSearchEl = document.getElementById('oficinaSearchInput');
+  const ofClearEl = document.getElementById('oficinaSearchClearBtn');
+  const ofQuery = normalizeSearchText(ofSearchEl ? ofSearchEl.value : '');
+  if (ofClearEl) {
+    ofClearEl.style.display = (ofSearchEl && ofSearchEl.value.trim()) ? 'flex' : 'none';
+  }
+
+  const filteredOficinas = ofQuery
+    ? oficinas.filter((oficina) => normalizeSearchText(oficina.name).includes(ofQuery))
+    : oficinas;
+
+  oficinaList.innerHTML = filteredOficinas.length
+    ? filteredOficinas.map((oficina) => {
       const responsaveisArr = oficina.responsaveis || [];
       const responsaveisHtml = responsaveisArr.length
         ? `<div style="margin-top: 4px; font-size: 0.8rem; color: #4b5563;">Responsáveis: ${responsaveisArr.map(r => escapeHtml(r)).join(', ')}</div>`
@@ -4343,7 +4402,7 @@ function renderOficinas() {
       </li>
     `;
     }).join('')
-    : '<li class="empty">Nenhuma oficina cadastrada.</li>';
+    : `<li class="empty">${oficinas.length ? 'Nenhuma oficina encontrada com esse nome.' : 'Nenhuma oficina cadastrada.'}</li>`;
 
   oficinaList.querySelectorAll('[data-action]').forEach((button) => {
     button.addEventListener('click', () => handleOficinaAction(button.dataset.action, button.dataset.id));
@@ -5451,9 +5510,9 @@ function setupItemFormOficinaCombobox() {
   if (!inputEl || !listEl || !selectEl) return;
 
   function renderDropdown(filterText = '') {
-    const q = filterText.trim().toLowerCase();
+    const q = normalizeSearchText(filterText);
     const matchingOficinas = q
-      ? oficinas.filter(o => o.name.toLowerCase().includes(q) || (o.responsaveis && o.responsaveis.some(r => r.toLowerCase().includes(q))))
+      ? oficinas.filter(o => normalizeSearchText(o.name).includes(q) || (o.responsaveis && o.responsaveis.some(r => normalizeSearchText(r).includes(q))))
       : oficinas;
 
     if (matchingOficinas.length === 0) {
@@ -5563,9 +5622,9 @@ function setupSupervisaoFormOficinaCombobox() {
   if (!inputEl || !listEl || !selectEl) return;
 
   function renderDropdown(filterText = '') {
-    const q = filterText.trim().toLowerCase();
+    const q = normalizeSearchText(filterText);
     const matchingOficinas = q
-      ? oficinas.filter(o => o.name.toLowerCase().includes(q) || (o.responsaveis && o.responsaveis.some(r => r.toLowerCase().includes(q))))
+      ? oficinas.filter(o => normalizeSearchText(o.name).includes(q) || (o.responsaveis && o.responsaveis.some(r => normalizeSearchText(r).includes(q))))
       : oficinas;
 
     if (matchingOficinas.length === 0) {
@@ -6136,37 +6195,7 @@ function renderSupervisaoReport() {
     saveSupervisoes();
   }
 
-  const searchInputEl = document.getElementById('supervisaoOficinaComboboxInput');
-  const searchText = searchInputEl ? searchInputEl.value.trim().toLowerCase() : '';
-
-  const plateInputEl = document.getElementById('supervisaoPlateSearchInput');
-  const plateSearchRaw = plateInputEl ? plateInputEl.value.trim().toLowerCase() : '';
-  const plateSearchClean = plateSearchRaw.replace(/[^a-z0-9]/gi, '');
-
-  const filtered = supervisoes.filter((s) => {
-    if (plateSearchRaw) {
-      const veh = (s.vehicle || '').toLowerCase();
-      const plate = (s.plate || '').toLowerCase();
-      const other = (s.other || '').toLowerCase();
-      const vehClean = veh.replace(/[^a-z0-9]/gi, '');
-      const plateClean = plate.replace(/[^a-z0-9]/gi, '');
-      const otherClean = other.replace(/[^a-z0-9]/gi, '');
-
-      const matchPlate = plate.includes(plateSearchRaw) || (plateSearchClean && plateClean.includes(plateSearchClean));
-      const matchVeh = veh.includes(plateSearchRaw) || (plateSearchClean && vehClean.includes(plateSearchClean));
-      const matchOther = other.includes(plateSearchRaw) || (plateSearchClean && otherClean.includes(plateSearchClean));
-      if (!matchPlate && !matchVeh && !matchOther) return false;
-      return true;
-    }
-
-    if (selectedSupervisaoOficina !== 'Todas' && s.oficinaId !== selectedSupervisaoOficina) return false;
-    if (searchText && selectedSupervisaoOficina === 'Todas' && !searchText.startsWith('🏢')) {
-      const ofObj = oficinas.find(o => o.id === s.oficinaId);
-      const ofName = (ofObj ? ofObj.name : (s.oficinaName || '')).toLowerCase();
-      if (!ofName.includes(searchText)) return false;
-    }
-    return true;
-  });
+  const filtered = getFilteredSupervisoes();
 
   const countEl = document.getElementById('supervisaoOficinaFilterCount');
   if (countEl) {
@@ -6177,13 +6206,6 @@ function renderSupervisaoReport() {
     supervisaoReportContent.innerHTML = '<tr><td colspan="7" class="empty">Nenhum registro de supervisão encontrado.</td></tr>';
     return;
   }
-
-  // Sort by updated time descending
-  filtered.sort((a, b) => {
-    const timeA = a.updatedAtTime || Number(a.id) || 0;
-    const timeB = b.updatedAtTime || Number(b.id) || 0;
-    return timeB - timeA;
-  });
 
   supervisaoReportContent.innerHTML = filtered.map((s) => {
     let partsPendingHtml = '';
@@ -6224,7 +6246,7 @@ function renderSupervisaoReport() {
             🕒 ${escapeHtml(dataUnica)}
           </div>
         </td>
-        <td data-label="Oficina" style="font-weight: 500;">${escapeHtml(s.oficinaName || 'Sem oficina')}</td>
+        <td data-label="Oficina" style="font-weight: 500;">${escapeHtml(getRecordOficinaDisplayName(s) || 'Sem oficina')}</td>
         <td data-label="Atendido por">${escapeHtml(s.attended)}</td>
         <td data-label="Status">
           <span class="${stageClass}">${escapeHtml(s.stage)}</span>
@@ -6430,9 +6452,19 @@ function formatSingleSupervisaoText(s) {
 }
 
 function getFilteredSupervisoes() {
+  const plateInputEl = document.getElementById('supervisaoPlateSearchInput');
+  const searchRaw = plateInputEl ? plateInputEl.value : '';
+
   const filtered = supervisoes.filter((s) => {
     if (selectedSupervisaoStage !== 'Todos' && s.stage !== selectedSupervisaoStage) return false;
-    if (selectedSupervisaoOficina !== 'Todas' && s.oficinaId !== selectedSupervisaoOficina) return false;
+    if (searchRaw && searchRaw.trim()) {
+      const ofSearch = getRecordOficinaSearchText(s);
+      return matchesUnifiedQuery(
+        searchRaw,
+        [s.plate, s.vehicle, ofSearch, s.other, s.attended, s.stage],
+        [s.plate, s.vehicle]
+      );
+    }
     return true;
   });
   filtered.sort((a, b) => {
@@ -6512,7 +6544,9 @@ function generateSupervisaoReportPDF() {
   doc.setFontSize(12);
   doc.setTextColor(75, 93, 118); // #4b5d76
   const todayStr = new Date().toLocaleDateString('pt-BR');
-  doc.text(`Gerado em ${todayStr} | Status: ${selectedSupervisaoStage} | Oficina: ${selectedSupervisaoOficina === 'Todas' ? 'Todas' : (oficinas.find(o => o.id === selectedSupervisaoOficina)?.name || '')}`, pageWidth / 2, 28, { align: "center" });
+  const plateInputEl = document.getElementById('supervisaoPlateSearchInput');
+  const searchFilterLabel = plateInputEl && plateInputEl.value.trim() ? plateInputEl.value.trim() : 'Todos';
+  doc.text(`Gerado em ${todayStr} | Status: ${selectedSupervisaoStage} | Pesquisa: ${searchFilterLabel}`, pageWidth / 2, 28, { align: "center" });
 
   // Draw line
   doc.setDrawColor(215, 226, 240);
@@ -6536,7 +6570,7 @@ function generateSupervisaoReportPDF() {
     }
     return [
       s.vehicle,
-      s.oficinaName || 'Sem oficina',
+      getRecordOficinaDisplayName(s) || 'Sem oficina',
       s.attended,
       s.stage,
       pendingPartsText,
