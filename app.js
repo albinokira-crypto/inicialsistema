@@ -14,6 +14,8 @@ function backToHomeMenu() {
   selectedVistoriaOficina = 'Todas';
   selectedDay = getAutomaticDayOfWeek() || 'Segunda';
   editingId = null;
+  editingSupervisaoId = null;
+  isSupervisaoFormOpen = false;
   selectedType = '';
   if (typeof typeInput !== 'undefined' && typeInput) typeInput.value = '';
   updateTypeButtonsHighlight();
@@ -47,7 +49,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.6';
+let CURRENT_APP_VERSION = 'v2.55.7';
 
 function normalizeSearchText(value) {
   if (!value) return '';
@@ -299,8 +301,7 @@ const supervisaoOtherInput = document.getElementById('supervisaoOtherInput');
 const supervisaoFinishInput = document.getElementById('supervisaoFinishInput');
 const saveSupervisaoButton = document.getElementById('saveSupervisaoButton');
 const cancelSupervisaoEditButton = document.getElementById('cancelSupervisaoEditButton');
-const shareSupervisaoTextButton = document.getElementById('shareSupervisaoTextButton');
-const copySupervisaoTextButton = document.getElementById('copySupervisaoTextButton');
+const newSupervisaoButton = document.getElementById('newSupervisaoButton');
 const supervisaoStageFilterContainer = document.getElementById('supervisaoStageFilterContainer');
 const supervisaoOficinaFilterContainer = document.getElementById('supervisaoOficinaFilterContainer');
 const supervisaoOficinaFilterSelect = document.getElementById('supervisaoOficinaFilterSelect');
@@ -906,6 +907,7 @@ let editingId = null;
 let editingInsurerId = null;
 let editingOficinaId = null;
 let editingSupervisaoId = null;
+let isSupervisaoFormOpen = false;
 let selectedDay = 'Seguradoras';
 let selectedType = '';
 let appInitialized = false;
@@ -1138,12 +1140,10 @@ function attachGlobalEventListeners() {
     sharePdfButton.addEventListener('click', () => generateWeeklyReportPDF());
   }
 
-  // Share supervision text button
-  if (shareSupervisaoTextButton) {
-    shareSupervisaoTextButton.addEventListener('click', () => {
-      const filtered = getFilteredSupervisoes();
-      const text = formatAllSupervisoesText(filtered);
-      shareSupervisaoText(text, 'Relatório de Supervisão');
+  // Botão Nova Supervisão (abre a área de preenchimento)
+  if (newSupervisaoButton) {
+    newSupervisaoButton.addEventListener('click', () => {
+      openNewSupervisaoForm();
     });
   }
 
@@ -1866,20 +1866,36 @@ function setupOficinaSearch() {
 }
 setupOficinaSearch();
 
-if (shareSupervisaoTextButton) {
-  shareSupervisaoTextButton.addEventListener('click', () => {
-    const filtered = getFilteredSupervisoes();
-    const text = formatAllSupervisoesText(filtered);
-    shareSupervisaoText(text, 'Relatório de Supervisão');
-  });
-}
-
-if (copySupervisaoTextButton) {
-  copySupervisaoTextButton.addEventListener('click', () => {
-    const filtered = getFilteredSupervisoes();
-    const text = formatAllSupervisoesText(filtered);
-    copySupervisaoTextToClipboard(text);
-  });
+function openNewSupervisaoForm() {
+  editingSupervisaoId = null;
+  isSupervisaoFormOpen = true;
+  if (supervisaoForm) supervisaoForm.reset();
+  const supOficinaInput = document.getElementById('supervisaoFormOficinaComboboxInput');
+  const supOficinaClearBtn = document.getElementById('supervisaoFormOficinaComboboxClearBtn');
+  if (supOficinaInput) supOficinaInput.value = '';
+  if (supOficinaClearBtn) supOficinaClearBtn.style.display = 'none';
+  if (supervisaoOficinaSelect) supervisaoOficinaSelect.value = '';
+  populateSupervisaoOficinaSelect();
+  populateSupervisaoStageSelect();
+  populateSupervisaoAttendedSelect();
+  if (supervisaoPartsPendingInput) supervisaoPartsPendingInput.value = 'Não';
+  if (supervisaoPartsPendingButtons) {
+    supervisaoPartsPendingButtons.querySelectorAll('.type-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.value === 'Não');
+    });
+  }
+  if (supervisaoPartsDetailsContainer) supervisaoPartsDetailsContainer.style.display = 'none';
+  const formTitleEl = document.getElementById('supervisaoFormTitle');
+  if (formTitleEl) formTitleEl.textContent = 'Novo Registro de Supervisão';
+  if (cancelSupervisaoEditButton) cancelSupervisaoEditButton.hidden = false;
+  if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Salvar';
+  updateFormDisplay();
+  if (supervisaoFormCard && typeof supervisaoFormCard.scrollIntoView === 'function') {
+    supervisaoFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (supervisaoVehicleInput) {
+    setTimeout(() => supervisaoVehicleInput.focus(), 100);
+  }
 }
 
 function openReportModal(id) {
@@ -2338,6 +2354,14 @@ function handleMenuButtonClick(targetDay) {
         searchInput.value = '';
         if (typeof clearSearchButton !== 'undefined' && clearSearchButton) clearSearchButton.hidden = true;
       }
+      if (targetDay === 'Supervisão') {
+        isSupervisaoFormOpen = false;
+        editingSupervisaoId = null;
+        const supPlateInputEl = document.getElementById('supervisaoPlateSearchInput');
+        const supPlateClearEl = document.getElementById('supervisaoPlateSearchClearBtn');
+        if (supPlateInputEl) supPlateInputEl.value = '';
+        if (supPlateClearEl) supPlateClearEl.style.display = 'none';
+      }
     }
     
     if (['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].includes(selectedDay)) {
@@ -2418,6 +2442,8 @@ window.backToHomeMenu = function() {
   selectedVistoriaOficina = 'Todas';
   selectedDay = getAutomaticDayOfWeek() || 'Segunda';
   editingId = null;
+  editingSupervisaoId = null;
+  isSupervisaoFormOpen = false;
   selectedType = '';
   if (typeof typeInput !== 'undefined' && typeInput) typeInput.value = '';
   updateTypeButtonsHighlight();
@@ -4096,7 +4122,7 @@ function updateFormDisplay() {
     vistoriaTypeTabsCard.style.display = isWeekday ? 'block' : 'none';
   }
   
-  if (supervisaoFormCard) supervisaoFormCard.hidden = selectedDay !== 'Supervisão';
+  if (supervisaoFormCard) supervisaoFormCard.hidden = !(selectedDay === 'Supervisão' && isSupervisaoFormOpen);
   if (supervisaoRecordsCard) supervisaoRecordsCard.hidden = selectedDay !== 'Supervisão';
 
   if (clearWeekButton && clearMonthButton) {
@@ -6163,20 +6189,27 @@ function saveSupervisao(event) {
   if (supervisaoPartsDetailsContainer) supervisaoPartsDetailsContainer.style.display = 'none';
   
   editingSupervisaoId = null;
+  isSupervisaoFormOpen = false;
+  if (supervisaoOficinaSelect) supervisaoOficinaSelect.value = '';
+  const formTitleEl = document.getElementById('supervisaoFormTitle');
+  if (formTitleEl) formTitleEl.textContent = 'Novo Registro de Supervisão';
   if (cancelSupervisaoEditButton) cancelSupervisaoEditButton.hidden = true;
   if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Salvar';
   
+  updateFormDisplay();
   renderSupervisaoReport();
   render();
 }
 
 function cancelSupervisaoEdit() {
   editingSupervisaoId = null;
+  isSupervisaoFormOpen = false;
   supervisaoForm.reset();
   const supOficinaInput = document.getElementById('supervisaoFormOficinaComboboxInput');
   const supOficinaClearBtn = document.getElementById('supervisaoFormOficinaComboboxClearBtn');
   if (supOficinaInput) supOficinaInput.value = '';
   if (supOficinaClearBtn) supOficinaClearBtn.style.display = 'none';
+  if (supervisaoOficinaSelect) supervisaoOficinaSelect.value = '';
   populateSupervisaoAttendedSelect();
   if (supervisaoPartsPendingInput) supervisaoPartsPendingInput.value = 'Não';
   if (supervisaoPartsPendingButtons) {
@@ -6185,8 +6218,11 @@ function cancelSupervisaoEdit() {
     });
   }
   if (supervisaoPartsDetailsContainer) supervisaoPartsDetailsContainer.style.display = 'none';
+  const formTitleEl = document.getElementById('supervisaoFormTitle');
+  if (formTitleEl) formTitleEl.textContent = 'Novo Registro de Supervisão';
   if (cancelSupervisaoEditButton) cancelSupervisaoEditButton.hidden = true;
   if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Salvar';
+  updateFormDisplay();
 }
 
 function renderSupervisaoReport() {
@@ -6203,7 +6239,9 @@ function renderSupervisaoReport() {
   }
 
   if (!filtered.length) {
-    supervisaoReportContent.innerHTML = '<tr><td colspan="7" class="empty">Nenhum registro de supervisão encontrado.</td></tr>';
+    const plateInputEl = document.getElementById('supervisaoPlateSearchInput');
+    const hasSearchQuery = Boolean(plateInputEl && plateInputEl.value.trim());
+    supervisaoReportContent.innerHTML = `<tr><td colspan="7" class="empty">${hasSearchQuery ? 'Nenhum registro de supervisão encontrado.' : 'Nenhuma supervisão registrada hoje.'}</td></tr>`;
     return;
   }
 
@@ -6345,12 +6383,15 @@ function handleSupervisaoAction(action, id) {
     return;
   }
 
+  isSupervisaoFormOpen = true;
   if (selectedDay !== 'Supervisão') {
     selectedDay = 'Supervisão';
     updateDayTabs();
     if (welcomeScreen) welcomeScreen.hidden = true;
     if (homeSummaryCard) homeSummaryCard.hidden = true;
     if (appContent) appContent.hidden = false;
+  } else {
+    updateFormDisplay();
   }
 
   // Ensure select options are generated in the DOM
@@ -6385,9 +6426,14 @@ function handleSupervisaoAction(action, id) {
   supervisaoOtherInput.value = s.other || '';
   supervisaoFinishInput.value = s.finish || '';
 
+  const formTitleEl = document.getElementById('supervisaoFormTitle');
+  if (formTitleEl) formTitleEl.textContent = 'Editar Registro de Supervisão';
   if (cancelSupervisaoEditButton) cancelSupervisaoEditButton.hidden = false;
   if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Atualizar';
 
+  if (supervisaoFormCard && typeof supervisaoFormCard.scrollIntoView === 'function') {
+    supervisaoFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   supervisaoVehicleInput.focus();
 }
 
@@ -6451,13 +6497,25 @@ function formatSingleSupervisaoText(s) {
   return sections.join('\n\n');
 }
 
+function isSupervisaoFromToday(s) {
+  if (!s) return false;
+  const todayYmd = getTodayDateValue();
+  if (s.date && String(s.date).trim() === todayYmd) return true;
+  const todayBr = new Date().toLocaleDateString('pt-BR');
+  if (s.date && String(s.date).trim() === todayBr) return true;
+  if (s.createdAt && String(s.createdAt).includes(todayBr)) return true;
+  if (s.updatedAt && String(s.updatedAt).includes(todayBr)) return true;
+  return false;
+}
+
 function getFilteredSupervisoes() {
   const plateInputEl = document.getElementById('supervisaoPlateSearchInput');
   const searchRaw = plateInputEl ? plateInputEl.value : '';
+  const hasSearchQuery = Boolean(searchRaw && searchRaw.trim());
 
   const filtered = supervisoes.filter((s) => {
     if (selectedSupervisaoStage !== 'Todos' && s.stage !== selectedSupervisaoStage) return false;
-    if (searchRaw && searchRaw.trim()) {
+    if (hasSearchQuery) {
       const ofSearch = getRecordOficinaSearchText(s);
       return matchesUnifiedQuery(
         searchRaw,
@@ -6465,7 +6523,7 @@ function getFilteredSupervisoes() {
         [s.plate, s.vehicle]
       );
     }
-    return true;
+    return isSupervisaoFromToday(s);
   });
   filtered.sort((a, b) => {
     const timeA = a.updatedAtTime || Number(a.id) || 0;

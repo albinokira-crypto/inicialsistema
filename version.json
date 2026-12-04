@@ -1,7 +1,7 @@
 {
-  "version": "2.55.6",
-  "versionCode": 2556,
-  "updatedAt": "2026-12-04T18:10:00.000Z",
-  "buildDate": "2026-12-04T18:10:00.000Z",
-  "changelog": "Barra de pesquisa unificada por placa e oficina em Vistorias, Todas as Vistorias e Supervisao, e pesquisa dedicada na aba Oficinas v2.55.6."
+  "version": "2.55.7",
+  "versionCode": 2557,
+  "updatedAt": "2026-12-04T18:45:00.000Z",
+  "buildDate": "2026-12-04T18:45:00.000Z",
+  "changelog": "Oculta formulario de Supervisao por padrao com botao Nova Supervisao, remove botoes de relatorio em texto e exibe supervisoes de hoje com pesquisa em todo historico v2.55.7."
 }
