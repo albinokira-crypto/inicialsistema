@@ -2640,3 +2640,73 @@ html, body {
   margin-left: auto !important;
   white-space: nowrap !important;
 }
+
+/* Transições e surgimento fluido de telas, abas e formulários */
+@keyframes smoothTabEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes smoothSubPanelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes smoothOverlayFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.smooth-tab-enter {
+  animation: smoothTabEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+.smooth-subpanel-enter {
+  animation: smoothSubPanelEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity, transform;
+}
+
+.photo-modal-overlay {
+  animation: smoothOverlayFadeIn 200ms ease-out;
+}
+
+.menu-btn:active,
+.primary-btn:active,
+.ghost-btn:active,
+.action-btn:active,
+#vistoriaTypeTabs .tab-btn:not(.is-dragging):active {
+  transform: scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smooth-tab-enter,
+  .smooth-subpanel-enter,
+  .photo-modal-overlay,
+  .photo-modal {
+    animation: none !important;
+  }
+  .menu-btn,
+  .tab-btn,
+  .primary-btn,
+  .ghost-btn,
+  .action-btn {
+    transition: none !important;
+  }
+}

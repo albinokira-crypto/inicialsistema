@@ -1,7 +1,7 @@
 {
-  "version": "2.55.7",
-  "versionCode": 2557,
-  "updatedAt": "2026-12-04T18:45:00.000Z",
-  "buildDate": "2026-12-04T18:45:00.000Z",
-  "changelog": "Oculta formulario de Supervisao por padrao com botao Nova Supervisao, remove botoes de relatorio em texto e exibe supervisoes de hoje com pesquisa em todo historico v2.55.7."
+  "version": "2.55.8",
+  "versionCode": 2558,
+  "updatedAt": "2026-12-04T18:55:00.000Z",
+  "buildDate": "2026-12-04T18:55:00.000Z",
+  "changelog": "Adiciona transicoes suaves e animacao fluida ao abrir e alternar abas, formularios e paineis v2.55.8."
 }
