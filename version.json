@@ -1,7 +1,7 @@
 {
-  "version": "2.55.8",
-  "versionCode": 2558,
-  "updatedAt": "2026-12-04T18:55:00.000Z",
-  "buildDate": "2026-12-04T18:55:00.000Z",
-  "changelog": "Adiciona transicoes suaves e animacao fluida ao abrir e alternar abas, formularios e paineis v2.55.8."
+  "version": "2.55.9",
+  "versionCode": 2559,
+  "updatedAt": "2026-12-04T19:00:00.000Z",
+  "buildDate": "2026-12-04T19:00:00.000Z",
+  "changelog": "Deixa a transicao de surgimento das abas, formularios e telas visivelmente mais lenta e fluida v2.55.9."
 }

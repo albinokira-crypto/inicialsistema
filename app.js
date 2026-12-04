@@ -49,23 +49,43 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.8';
+let CURRENT_APP_VERSION = 'v2.55.9';
 
-function triggerSmoothReveal(el, className = 'smooth-tab-enter') {
+function triggerSmoothReveal(el, className = 'smooth-tab-enter', durationMs = 520) {
   if (!el) return;
-  el.classList.remove('smooth-tab-enter', 'smooth-subpanel-enter');
-  void el.offsetWidth;
-  el.classList.add(className);
+  const token = (el._smoothRevealSeq = (el._smoothRevealSeq || 0) + 1);
   if (el._smoothRevealTimer) clearTimeout(el._smoothRevealTimer);
-  const cleanup = () => {
-    el.classList.remove(className);
-    if (el._smoothRevealTimer) {
-      clearTimeout(el._smoothRevealTimer);
-      el._smoothRevealTimer = null;
-    }
-  };
-  el.addEventListener('animationend', cleanup, { once: true });
-  el._smoothRevealTimer = setTimeout(cleanup, 340);
+  el.classList.remove('smooth-tab-enter', 'smooth-subpanel-enter');
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.style.opacity = '';
+    el.style.transform = '';
+    return;
+  }
+
+  el.style.opacity = '0';
+  el.style.transform = className === 'smooth-subpanel-enter'
+    ? 'translate3d(0, 18px, 0)'
+    : 'translate3d(0, 26px, 0) scale(0.97)';
+  void el.offsetWidth;
+
+  requestAnimationFrame(() => {
+    if (el._smoothRevealSeq !== token) return;
+    el.style.opacity = '';
+    el.style.transform = '';
+    el.classList.add(className);
+    const cleanup = () => {
+      if (el._smoothRevealSeq !== token) return;
+      el.classList.remove(className);
+      el.style.opacity = '';
+      el.style.transform = '';
+      if (el._smoothRevealTimer) {
+        clearTimeout(el._smoothRevealTimer);
+        el._smoothRevealTimer = null;
+      }
+    };
+    el.addEventListener('animationend', cleanup, { once: true });
+    el._smoothRevealTimer = setTimeout(cleanup, durationMs + 140);
+  });
 }
 
 function normalizeSearchText(value) {
@@ -1649,9 +1669,9 @@ if (vistoriaTypeTabs) {
     render();
     if (selectedType) {
       if (wasFormHidden && formCard) {
-        triggerSmoothReveal(formCard, 'smooth-tab-enter');
+        triggerSmoothReveal(formCard, 'smooth-tab-enter', 520);
       } else if (dynamicFieldsContainer) {
-        triggerSmoothReveal(dynamicFieldsContainer, 'smooth-subpanel-enter');
+        triggerSmoothReveal(dynamicFieldsContainer, 'smooth-subpanel-enter', 420);
       }
     }
 
@@ -1916,13 +1936,10 @@ function openNewSupervisaoForm() {
   if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Salvar';
   updateFormDisplay();
   if (supervisaoFormCard) {
-    triggerSmoothReveal(supervisaoFormCard, 'smooth-tab-enter');
+    triggerSmoothReveal(supervisaoFormCard, 'smooth-tab-enter', 520);
     if (typeof supervisaoFormCard.scrollIntoView === 'function') {
       supervisaoFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }
-  if (supervisaoVehicleInput) {
-    setTimeout(() => supervisaoVehicleInput.focus(), 100);
   }
 }
 
@@ -2332,12 +2349,10 @@ function showWelcomeScreen() {
   if (welcomeScreenEl) {
     welcomeScreenEl.hidden = false;
     welcomeScreenEl.style.display = 'block';
-    triggerSmoothReveal(welcomeScreenEl, 'smooth-tab-enter');
   }
   if (homeSummaryCardEl) {
     homeSummaryCardEl.hidden = false;
     homeSummaryCardEl.style.display = 'block';
-    triggerSmoothReveal(homeSummaryCardEl, 'smooth-subpanel-enter');
   }
   if (appHeaderEl) appHeaderEl.style.display = 'flex';
   if (appContentEl) {
@@ -2345,6 +2360,8 @@ function showWelcomeScreen() {
     appContentEl.style.display = 'none';
   }
   updateHomeSummary();
+  if (welcomeScreenEl) triggerSmoothReveal(welcomeScreenEl, 'smooth-tab-enter', 520);
+  if (homeSummaryCardEl) triggerSmoothReveal(homeSummaryCardEl, 'smooth-subpanel-enter', 420);
 }
 
 function getAutomaticDayOfWeek() {
@@ -2431,7 +2448,6 @@ function handleMenuButtonClick(targetDay) {
     if (appContentEl) {
       appContentEl.hidden = false;
       appContentEl.style.display = 'block';
-      triggerSmoothReveal(appContentEl, 'smooth-tab-enter');
     }
 
     updateDayTabs();
@@ -2442,10 +2458,8 @@ function handleMenuButtonClick(targetDay) {
       populateSupervisaoStageSelect();
       setupSupervisaoPlateSearch();
       renderSupervisaoReport();
-      triggerSmoothReveal(supervisaoRecordsCard, 'smooth-subpanel-enter');
     } else if (selectedDay === 'Seguradoras') {
       renderInsurers();
-      triggerSmoothReveal(insurerCard, 'smooth-subpanel-enter');
     } else if (selectedDay === 'Oficinas') {
       const ofSearchEl = document.getElementById('oficinaSearchInput');
       const ofClearEl = document.getElementById('oficinaSearchClearBtn');
@@ -2456,6 +2470,7 @@ function handleMenuButtonClick(targetDay) {
     }
 
     updatePageTitleHeader();
+    if (appContentEl) triggerSmoothReveal(appContentEl, 'smooth-tab-enter', 520);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (err) {
     console.error('Erro ao abrir seção:', err);
@@ -2801,14 +2816,14 @@ function render() {
         toggleVistoriasBtn.addEventListener('click', () => {
           selectedTodasVistoriasFilter = 'Vistorias';
           render();
-          triggerSmoothReveal(itemList, 'smooth-subpanel-enter');
+          triggerSmoothReveal(itemList, 'smooth-subpanel-enter', 420);
         });
       }
       if (toggleSupervisoesBtn) {
         toggleSupervisoesBtn.addEventListener('click', () => {
           selectedTodasVistoriasFilter = 'Supervisões';
           render();
-          triggerSmoothReveal(itemList, 'smooth-subpanel-enter');
+          triggerSmoothReveal(itemList, 'smooth-subpanel-enter', 420);
         });
       }
     }
@@ -3047,7 +3062,7 @@ function render() {
         btnOcultar.addEventListener('click', () => {
           showOficinasInTodasVistorias = false;
           render();
-          triggerSmoothReveal(itemList, 'smooth-subpanel-enter');
+          triggerSmoothReveal(itemList, 'smooth-subpanel-enter', 420);
         });
       }
 
@@ -3074,7 +3089,7 @@ function render() {
           selectedOficinaForTodasVistorias = btn.dataset.oficinaBtnId;
           selectedTodasVistoriasFilter = 'Vistorias';
           render();
-          triggerSmoothReveal(itemList, 'smooth-subpanel-enter');
+          triggerSmoothReveal(itemList, 'smooth-subpanel-enter', 420);
         });
       });
       return;
@@ -3166,7 +3181,7 @@ function render() {
       btnExibir.addEventListener('click', () => {
         showOficinasInTodasVistorias = true;
         render();
-        triggerSmoothReveal(itemList, 'smooth-subpanel-enter');
+        triggerSmoothReveal(itemList, 'smooth-subpanel-enter', 420);
       });
     }
 
@@ -4086,9 +4101,9 @@ function handleAction(action, id) {
 
   if (formCard) {
     formCard.hidden = false;
+    triggerSmoothReveal(formCard, 'smooth-tab-enter', 520);
     formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  plateInput.focus();
 }
 
 function updateDayTabs() {
@@ -6422,20 +6437,17 @@ function handleSupervisaoAction(action, id) {
   }
 
   isSupervisaoFormOpen = true;
-  if (selectedDay !== 'Supervisão') {
+  const switchedTabForSupEdit = selectedDay !== 'Supervisão';
+  if (switchedTabForSupEdit) {
     selectedDay = 'Supervisão';
     updateDayTabs();
     if (welcomeScreen) welcomeScreen.hidden = true;
     if (homeSummaryCard) homeSummaryCard.hidden = true;
     if (appContent) {
       appContent.hidden = false;
-      triggerSmoothReveal(appContent, 'smooth-tab-enter');
     }
   } else {
     updateFormDisplay();
-  }
-  if (supervisaoFormCard) {
-    triggerSmoothReveal(supervisaoFormCard, 'smooth-tab-enter');
   }
 
   // Ensure select options are generated in the DOM
@@ -6475,10 +6487,14 @@ function handleSupervisaoAction(action, id) {
   if (cancelSupervisaoEditButton) cancelSupervisaoEditButton.hidden = false;
   if (saveSupervisaoButton) saveSupervisaoButton.textContent = 'Atualizar';
 
+  if (switchedTabForSupEdit && appContent) {
+    triggerSmoothReveal(appContent, 'smooth-tab-enter', 520);
+  } else if (supervisaoFormCard) {
+    triggerSmoothReveal(supervisaoFormCard, 'smooth-tab-enter', 520);
+  }
   if (supervisaoFormCard && typeof supervisaoFormCard.scrollIntoView === 'function') {
     supervisaoFormCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  supervisaoVehicleInput.focus();
 }
 
 function formatSingleSupervisaoText(s) {

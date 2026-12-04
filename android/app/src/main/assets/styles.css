@@ -1542,7 +1542,7 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  animation: modalFadeIn 0.3s ease-out;
+  animation: modalFadeIn 0.42s cubic-bezier(0.25, 0.85, 0.35, 1);
   max-height: 90vh;
   overflow-y: auto;
 }
@@ -2645,7 +2645,7 @@ html, body {
 @keyframes smoothTabEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.988);
+    transform: translate3d(0, 26px, 0) scale(0.97);
   }
   to {
     opacity: 1;
@@ -2656,7 +2656,7 @@ html, body {
 @keyframes smoothSubPanelEnter {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 18px, 0);
   }
   to {
     opacity: 1;
@@ -2674,17 +2674,17 @@ html, body {
 }
 
 .smooth-tab-enter {
-  animation: smoothTabEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: smoothTabEnter 520ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
   will-change: opacity, transform;
 }
 
 .smooth-subpanel-enter {
-  animation: smoothSubPanelEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: smoothSubPanelEnter 420ms cubic-bezier(0.25, 0.85, 0.35, 1) both;
   will-change: opacity, transform;
 }
 
 .photo-modal-overlay {
-  animation: smoothOverlayFadeIn 200ms ease-out;
+  animation: smoothOverlayFadeIn 320ms ease-out;
 }
 
 .menu-btn:active,
