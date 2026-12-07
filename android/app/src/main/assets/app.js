@@ -49,33 +49,58 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.55.9';
+let CURRENT_APP_VERSION = 'v2.56.0';
+
+const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
+const SMOOTH_REVEAL_CLASSES = [
+  'smooth-tab-enter',
+  'smooth-tab-enter-bottom',
+  'smooth-tab-enter-left',
+  'smooth-tab-enter-right',
+  'smooth-subpanel-enter',
+  'smooth-subpanel-enter-bottom',
+  'smooth-subpanel-enter-left',
+  'smooth-subpanel-enter-right'
+];
 
 function triggerSmoothReveal(el, className = 'smooth-tab-enter', durationMs = 520) {
   if (!el) return;
   const token = (el._smoothRevealSeq = (el._smoothRevealSeq || 0) + 1);
   if (el._smoothRevealTimer) clearTimeout(el._smoothRevealTimer);
-  el.classList.remove('smooth-tab-enter', 'smooth-subpanel-enter');
+  el.classList.remove(...SMOOTH_REVEAL_CLASSES);
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     el.style.opacity = '';
     el.style.transform = '';
     return;
   }
 
+  const isSub = className === 'smooth-subpanel-enter';
+  const dir = SMOOTH_REVEAL_DIRS[Math.floor(Math.random() * SMOOTH_REVEAL_DIRS.length)];
+  const activeClass = `${className}-${dir}`;
+  const startTransformMap = isSub
+    ? {
+        bottom: 'translate3d(0, 18px, 0)',
+        left: 'translate3d(-22px, 0, 0)',
+        right: 'translate3d(22px, 0, 0)'
+      }
+    : {
+        bottom: 'translate3d(0, 26px, 0) scale(0.97)',
+        left: 'translate3d(-34px, 0, 0) scale(0.985)',
+        right: 'translate3d(34px, 0, 0) scale(0.985)'
+      };
+
   el.style.opacity = '0';
-  el.style.transform = className === 'smooth-subpanel-enter'
-    ? 'translate3d(0, 18px, 0)'
-    : 'translate3d(0, 26px, 0) scale(0.97)';
+  el.style.transform = startTransformMap[dir];
   void el.offsetWidth;
 
   requestAnimationFrame(() => {
     if (el._smoothRevealSeq !== token) return;
     el.style.opacity = '';
     el.style.transform = '';
-    el.classList.add(className);
+    el.classList.add(activeClass);
     const cleanup = () => {
       if (el._smoothRevealSeq !== token) return;
-      el.classList.remove(className);
+      el.classList.remove(activeClass);
       el.style.opacity = '';
       el.style.transform = '';
       if (el._smoothRevealTimer) {
@@ -1337,6 +1362,7 @@ dayTabs.addEventListener('click', (event) => {
 
   updateDayTabs();
   render();
+  if (appContent) triggerSmoothReveal(appContent, 'smooth-tab-enter', 520);
 });
 cancelEditButton.addEventListener('click', cancelEdit);
 if (logoutButton) {
