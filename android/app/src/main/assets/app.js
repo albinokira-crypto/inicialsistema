@@ -49,7 +49,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.56.0';
+let CURRENT_APP_VERSION = 'v2.56.1';
 
 const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
 const SMOOTH_REVEAL_CLASSES = [
@@ -1072,7 +1072,7 @@ function renderVistoriaOrSupervisaoCard(entry) {
             <button class="action-btn" type="button" data-action="delete" data-id="${entry.id}">Excluir</button>
           </div>
           <div class="btn-row" style="margin-top: 4px; display: flex; gap: 6px;">
-            ${(() => {
+            ${entry.type === 'Complemento' ? '' : (() => {
               const itemVType = entry.vehicleType || (entry.type === 'Moto' ? 'moto' : vpDetectVehicleTypeFromText(entry.plate || entry.vehicle || ''));
               const vBtnIcon = itemVType === 'moto' ? '🏍️' : (itemVType === 'caminhao' ? '🚛' : (itemVType === 'picape' ? '🛻' : '🚗'));
               const vBtnLabel = itemVType === 'moto' ? 'Partes da Moto' : (itemVType === 'caminhao' ? 'Partes do Caminhão' : (itemVType === 'picape' ? 'Partes da Picape' : 'Partes do Veículo'));
@@ -1082,7 +1082,7 @@ function renderVistoriaOrSupervisaoCard(entry) {
                 </button>
               `;
             })()}
-            <button class="action-btn" type="button" data-action="share-whatsapp-sequence" data-id="${entry.id}" style="font-weight: 800; font-size: 0.82rem !important; padding: 10px 8px !important; background: ${entry.sent ? '#059669' : '#16a34a'}; color: #ffffff; border: none; border-radius: 10px; flex: 1.1; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: ${entry.sent ? '0 2px 4px rgba(5,150,105,0.35)' : '0 2px 4px rgba(22,163,74,0.2)'};">
+            <button class="action-btn" type="button" data-action="share-whatsapp-sequence" data-id="${entry.id}" style="font-weight: 800; font-size: 0.82rem !important; padding: 10px 8px !important; background: ${entry.sent ? '#059669' : '#16a34a'}; color: #ffffff; border: none; border-radius: 10px; flex: ${entry.type === 'Complemento' ? '1' : '1.1'}; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: ${entry.sent ? '0 2px 4px rgba(5,150,105,0.35)' : '0 2px 4px rgba(22,163,74,0.2)'};">
               ${entry.sent ? '✅ Enviado' : '📲 Enviar Vistoria'}
             </button>
           </div>
@@ -2019,11 +2019,16 @@ function openReportModal(id) {
   updateObsReportPreviewBtnLabel(item, isInspection);
 
   if (partsReportPreviewBtn) {
-    const isMoto = item.type === 'Moto' || item.vehicleType === 'moto';
-    const repVType = item.vehicleType || (isMoto ? 'moto' : vpDetectVehicleTypeFromText(item.plate || item.vehicle || ''));
-    const repIcon = repVType === 'moto' ? '🏍️' : (repVType === 'caminhao' ? '🚛' : (repVType === 'picape' ? '🛻' : '🚗'));
-    const repLabel = repVType === 'moto' ? 'Partes da Moto' : (repVType === 'caminhao' ? 'Partes do Caminhão' : (repVType === 'picape' ? 'Partes da Picape' : 'Partes do Veículo'));
-    partsReportPreviewBtn.innerHTML = `${repIcon} ${repLabel}`;
+    if (!isInspection || item.type === 'Complemento') {
+      partsReportPreviewBtn.style.display = 'none';
+    } else {
+      partsReportPreviewBtn.style.display = 'flex';
+      const isMoto = item.type === 'Moto' || item.vehicleType === 'moto';
+      const repVType = item.vehicleType || (isMoto ? 'moto' : vpDetectVehicleTypeFromText(item.plate || item.vehicle || ''));
+      const repIcon = repVType === 'moto' ? '🏍️' : (repVType === 'caminhao' ? '🚛' : (repVType === 'picape' ? '🛻' : '🚗'));
+      const repLabel = repVType === 'moto' ? 'Partes da Moto' : (repVType === 'caminhao' ? 'Partes do Caminhão' : (repVType === 'picape' ? 'Partes da Picape' : 'Partes do Veículo'));
+      partsReportPreviewBtn.innerHTML = `${repIcon} ${repLabel}`;
+    }
   }
 
   if (modalEl) {
@@ -2687,6 +2692,8 @@ function saveItem(event) {
     const mergedDetails = { ...(existing?.details || {}), ...details };
     items = items.map((item) => item.id === editingId ? { 
       ...item, date, day, plate, provider, value, providerId, type, vehicleType: (type === 'Moto' ? 'moto' : (item.vehicleType || detectedVehicleType)), oficinaId, oficinaName, details: mergedDetails,
+      trocas: 'trocas' in details ? details.trocas : item.trocas,
+      reparos: 'reparos' in details ? details.reparos : item.reparos,
       companyId: item.companyId || companyId,
       companyName: item.companyName || companyName,
       updatedAt: new Date().toLocaleString('pt-BR'),
@@ -3453,10 +3460,11 @@ function isItemForDay(item, targetDay) {
             <button class="action-btn" type="button" data-action="delete" data-id="${item.id}">Excluir</button>
           </div>
           <div class="btn-row" style="margin-top: 4px; display: flex; gap: 6px;">
+            ${item.type === 'Complemento' ? '' : `
             <button class="action-btn" type="button" data-action="parts" data-id="${item.id}" style="font-weight: 800; font-size: 0.82rem !important; padding: 10px 8px !important; background: #2563eb; color: #ffffff; border: none; border-radius: 10px; flex: 0.9; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: 0 2px 4px rgba(37,99,235,0.2);">
               ${itemIcon} ${partsLabel}
-            </button>
-            <button class="action-btn" type="button" data-action="share-whatsapp-sequence" data-id="${item.id}" style="font-weight: 800; font-size: 0.82rem !important; padding: 10px 8px !important; background: ${item.sent ? '#059669' : '#16a34a'}; color: #ffffff; border: none; border-radius: 10px; flex: 1.1; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: ${item.sent ? '0 2px 4px rgba(5,150,105,0.35)' : '0 2px 4px rgba(22,163,74,0.2)'};">
+            </button>`}
+            <button class="action-btn" type="button" data-action="share-whatsapp-sequence" data-id="${item.id}" style="font-weight: 800; font-size: 0.82rem !important; padding: 10px 8px !important; background: ${item.sent ? '#059669' : '#16a34a'}; color: #ffffff; border: none; border-radius: 10px; flex: ${item.type === 'Complemento' ? '1' : '1.1'}; display: flex; align-items: center; justify-content: center; gap: 6px; box-shadow: ${item.sent ? '0 2px 4px rgba(5,150,105,0.35)' : '0 2px 4px rgba(22,163,74,0.2)'};">
               ${item.sent ? '✅ Enviado' : '📲 Enviar Vistoria'}
             </button>
           </div>
@@ -3747,8 +3755,10 @@ function getSurveyText(id) {
     }
     sections.push(`Vistoria Realizada em : ${displayDate}`);
 
-    const trocasVal = (details.trocas || item.trocas || '').trim();
-    const reparosVal = (details.reparos || item.reparos || '').trim();
+    const trocasRaw = details.trocas !== undefined ? details.trocas : (item.trocas || '');
+    const reparosRaw = details.reparos !== undefined ? details.reparos : (item.reparos || '');
+    const trocasVal = String(trocasRaw || '').trim();
+    const reparosVal = String(reparosRaw || '').trim();
 
     if (trocasVal || reparosVal) {
       sections.push(`Complementos:`);
@@ -7251,11 +7261,36 @@ function renderCompanyButtons() {
 window.renderCompanyButtons = renderCompanyButtons;
 
 function selectCompany(companyId) {
+  const preservedDraft = {};
+  let preservedOficinaText = '';
+  if (dynamicFieldsContainer) {
+    dynamicFieldsContainer.querySelectorAll('input[name], select[name], textarea[name]').forEach((el) => {
+      if (el.name) preservedDraft[el.name] = el.value;
+    });
+    const ofComboInput = document.getElementById('itemOficinaComboboxInput');
+    if (ofComboInput) preservedOficinaText = ofComboInput.value;
+  }
+
   activeCompanyId = companyId;
   localStorage.setItem('active_company_id', companyId);
   renderCompanyButtons();
   updateCompanyReportTemplateUI();
   renderDynamicSurveyFields();
+
+  if (dynamicFieldsContainer && Object.keys(preservedDraft).length > 0) {
+    Object.keys(preservedDraft).forEach((fieldName) => {
+      const targetEl = dynamicFieldsContainer.querySelector(`[name="${fieldName}"]`);
+      if (targetEl && preservedDraft[fieldName] !== undefined) {
+        targetEl.value = preservedDraft[fieldName];
+      }
+    });
+    const ofComboInput = document.getElementById('itemOficinaComboboxInput');
+    const ofClearBtn = document.getElementById('itemOficinaComboboxClearBtn');
+    if (ofComboInput && preservedOficinaText) {
+      ofComboInput.value = preservedOficinaText;
+      if (ofClearBtn) ofClearBtn.style.display = 'block';
+    }
+  }
 }
 window.selectCompany = selectCompany;
 
@@ -10449,7 +10484,7 @@ function vpClassifyPartCategory(item) {
 
 window.openVehiclePartsForVistoriaId = function(id) {
   const item = items.find(entry => entry.id === id);
-  if (!item) return;
+  if (!item || item.type === 'Complemento') return;
 
   currentVistoriaIdForParts = id;
   vpViewAllZonesMode = true;
@@ -10582,6 +10617,7 @@ window.openVehiclePartsModalFromSettings = function() {
 };
 
 window.openVehiclePartsModal = function() {
+  if (typeof selectedType !== 'undefined' && selectedType === 'Complemento') return;
   vpIsSettingsMode = false;
   currentVistoriaIdForParts = null;
   vpViewAllZonesMode = true;

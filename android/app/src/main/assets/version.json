@@ -1,7 +1,7 @@
 {
-  "version": "2.56.0",
-  "versionCode": 2560,
-  "updatedAt": "2026-12-07T16:45:00.000Z",
-  "buildDate": "2026-12-07T16:45:00.000Z",
-  "changelog": "Transicoes aleatorias de baixo, esquerda e direita nas abas, paineis e formularios v2.56.0."
+  "version": "2.56.1",
+  "versionCode": 2561,
+  "updatedAt": "2026-12-08T17:35:00.000Z",
+  "buildDate": "2026-12-08T17:35:00.000Z",
+  "changelog": "Desativa Partes do Veiculo na Vistoria Complementar e garante exibicao de todos os itens digitados em Trocas, Reparos e Obs. v2.56.1."
 }
