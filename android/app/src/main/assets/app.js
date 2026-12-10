@@ -49,7 +49,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.56.2';
+let CURRENT_APP_VERSION = 'v2.56.3';
 
 const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
 const SMOOTH_REVEAL_CLASSES = [
@@ -4736,10 +4736,10 @@ function renderDynamicSurveyFields() {
     `;
 
     const renderTireRow = (label, prefix, isLast = false) => `
-      <div style="display: flex; align-items: center; gap: 4px; padding: 6px 0; ${isLast ? '' : 'border-bottom: 1px solid #f1f5f9;'} width: 100%; box-sizing: border-box;">
+      <div class="tire-row-item compact-suggest-scope" style="position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 0; ${isLast ? '' : 'border-bottom: 1px solid #f1f5f9;'} width: 100%; box-sizing: border-box;">
         <span style="font-size: 0.75rem; font-weight: 800; color: #334155; width: 68px; min-width: 68px; flex: 0 0 68px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;" title="${label}">${label}:</span>
-        <input type="text" name="${prefix}_marca" id="input_${prefix}_marca" placeholder="Marca" style="flex: 2; min-width: 85px; padding: 7px 6px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 0.82rem;" />
-        <input type="text" inputmode="numeric" name="${prefix}_medida" id="input_${prefix}_medida" class="tire-size-mask" placeholder="Medida" style="width: 68px; min-width: 68px; flex: 0 0 68px; padding: 7px 3px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 0.80rem; text-align: center; font-weight: 800; color: #0f172a;" />
+        <input type="text" name="${prefix}_marca" id="input_${prefix}_marca" data-suggest-type="pneuMarca" autocomplete="off" onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)" oninput="onCompactSuggestionInputChanged(this)" onkeydown="onCompactSuggestionKeydown(event, this)" placeholder="Marca" style="flex: 2; min-width: 85px; padding: 7px 6px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 0.82rem;" />
+        <input type="text" inputmode="numeric" name="${prefix}_medida" id="input_${prefix}_medida" data-suggest-type="pneuMedida" autocomplete="off" onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)" oninput="onCompactSuggestionInputChanged(this)" onkeydown="onCompactSuggestionKeydown(event, this)" class="tire-size-mask" placeholder="Medida" style="width: 68px; min-width: 68px; flex: 0 0 68px; padding: 7px 3px; border-radius: 6px; border: 1.5px solid #cbd5e1; font-size: 0.80rem; text-align: center; font-weight: 800; color: #0f172a;" />
         <button 
           type="button" 
           onclick="vpCopyTireToSingle('${prefix}')" 
@@ -4755,6 +4755,7 @@ function renderDynamicSurveyFields() {
           <button type="button" class="type-btn" data-value="Ruim" style="padding: 7px 8px; font-size: 0.72rem; min-width: 35px; line-height: 1;">Ruim</button>
         </div>
         <input type="hidden" id="input_${prefix}_estado" name="${prefix}_estado" value="Bom" />
+        <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
       </div>
     `;
 
@@ -5393,25 +5394,7 @@ window.limparPecasRessalva = function(silent = false) {
   renderPecasRessalvaBadges();
 };
 
-const DEFAULT_BATERIA_BRANDS = [
-  'Moura',
-  'Heliar',
-  'Tudor',
-  'Zetta',
-  'Cral',
-  'Bosch',
-  'ACDelco',
-  'Freedom',
-  'Pioneiro',
-  'Kondor',
-  'Baterax',
-  'Route',
-  'Erbs',
-  'Reifor',
-  'Exide'
-];
-
-const IGNORED_BATERIA_SUGGESTION_VALUES = new Set([
+const IGNORED_COMMON_SUGGESTION_VALUES = new Set([
   '',
   'sem',
   'ausente',
@@ -5422,6 +5405,78 @@ const IGNORED_BATERIA_SUGGESTION_VALUES = new Set([
   'nao',
   '-'
 ]);
+
+const SUGGESTION_FIELD_CONFIGS = {
+  bateria: {
+    fieldLabel: 'Bateria',
+    defaults: [
+      'Moura', 'Heliar', 'Tudor', 'Zetta', 'Cral', 'Bosch',
+      'ACDelco', 'Freedom', 'Pioneiro', 'Kondor', 'Baterax',
+      'Route', 'Erbs', 'Reifor', 'Exide'
+    ],
+    ignoredValues: IGNORED_COMMON_SUGGESTION_VALUES,
+    extractValues: (details) => [details.bateria],
+    normalizeKey: (val) => normalizeSearchText(val),
+    formatLabel: (val) => String(val || '').trim(),
+    normalizeQuery: (raw) => normalizeSearchText(raw),
+    matchCandidate: (entry, query) => normalizeSearchText(entry.label).includes(query),
+    startsCandidate: (entry, query) => normalizeSearchText(entry.label).startsWith(query),
+    minLength: 2,
+    maxItems: 10
+  },
+  pneuMarca: {
+    fieldLabel: 'Marca do Pneu',
+    defaults: [
+      'Pirelli', 'Goodyear', 'Michelin', 'Bridgestone', 'Firestone',
+      'Continental', 'Dunlop', 'Hankook', 'Yokohama', 'Kumho',
+      'Westlake', 'Linglong', 'Xbri', 'Formula', 'Fate'
+    ],
+    ignoredValues: IGNORED_COMMON_SUGGESTION_VALUES,
+    extractValues: (details) => [
+      details.pneu_dd_marca,
+      details.pneu_de_marca,
+      details.pneu_td_marca,
+      details.pneu_te_marca,
+      details.estepe_marca
+    ],
+    normalizeKey: (val) => normalizeSearchText(val),
+    formatLabel: (val) => String(val || '').trim(),
+    normalizeQuery: (raw) => normalizeSearchText(raw),
+    matchCandidate: (entry, query) => normalizeSearchText(entry.label).includes(query),
+    startsCandidate: (entry, query) => normalizeSearchText(entry.label).startsWith(query),
+    minLength: 2,
+    maxItems: 10
+  },
+  pneuMedida: {
+    fieldLabel: 'Medida do Pneu',
+    defaults: [
+      '175/70-14', '175/65-14', '185/65-15', '185/60-15', '195/55-15',
+      '195/65-15', '205/55-16', '205/60-16', '215/65-16', '225/45-17',
+      '165/70-14', '185/70-14', '195/60-15', '215/55-17', '235/60-18'
+    ],
+    ignoredValues: IGNORED_COMMON_SUGGESTION_VALUES,
+    extractValues: (details) => [
+      details.pneu_dd_medida,
+      details.pneu_de_medida,
+      details.pneu_td_medida,
+      details.pneu_te_medida,
+      details.estepe_medida
+    ],
+    normalizeKey: (val) => {
+      const digits = String(val || '').replace(/\D/g, '').slice(0, 7);
+      return digits.length >= 4 ? digits : '';
+    },
+    formatLabel: (val) => {
+      const digits = String(val || '').replace(/\D/g, '').slice(0, 7);
+      return digits.length >= 4 ? formatTireSize(digits) : '';
+    },
+    normalizeQuery: (raw) => String(raw || '').replace(/\D/g, '').slice(0, 7),
+    matchCandidate: (entry, query) => entry.key.includes(query),
+    startsCandidate: (entry, query) => entry.key.startsWith(query),
+    minLength: 4,
+    maxItems: 10
+  }
+};
 
 function renderBateriaFieldHtml(options = {}) {
   const idAttr = options.id ? `id="${escapeHtml(options.id)}" ` : '';
@@ -5439,22 +5494,26 @@ function renderBateriaFieldHtml(options = {}) {
           </button>
         </div>
       </div>
-      <div class="bateria-autocomplete-wrapper">
-        <input type="text" ${idAttr}name="bateria" autocomplete="off" onfocus="onBateriaInputFocus(this)" onclick="onBateriaInputFocus(this)" oninput="onBateriaInputChanged(this)" onkeydown="onBateriaInputKeydown(event, this)" placeholder="Marca da bateria (ou selecione Sem / N/I)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;" />
-        <div class="bateria-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+      <div class="compact-suggest-scope">
+        <input type="text" ${idAttr}name="bateria" data-suggest-type="bateria" autocomplete="off" onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)" oninput="onCompactSuggestionInputChanged(this)" onkeydown="onCompactSuggestionKeydown(event, this)" placeholder="Marca da bateria (ou selecione Sem / N/I)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;" />
+        <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
       </div>
     </div>
   `;
 }
 
-function getBatteryBrandSuggestions(rawQuery = '') {
+function getCompactFieldSuggestions(fieldType, rawQuery = '', mode = 'input') {
+  const cfg = SUGGESTION_FIELD_CONFIGS[fieldType];
+  if (!cfg) return [];
+
   const statsMap = new Map();
 
-  DEFAULT_BATERIA_BRANDS.forEach((brand, index) => {
-    const key = normalizeSearchText(brand);
+  cfg.defaults.forEach((itemVal, index) => {
+    const key = cfg.normalizeKey(itemVal);
     if (!key) return;
     statsMap.set(key, {
-      label: brand,
+      key,
+      label: itemVal,
       count: 0,
       defaultOrder: index,
       isDefault: true
@@ -5463,144 +5522,213 @@ function getBatteryBrandSuggestions(rawQuery = '') {
 
   if (Array.isArray(items)) {
     items.forEach((item) => {
-      const rawBrand = item && item.details && item.details.bateria ? String(item.details.bateria).trim() : '';
-      const norm = normalizeSearchText(rawBrand);
-      if (!norm || IGNORED_BATERIA_SUGGESTION_VALUES.has(norm) || norm.length < 2) return;
+      const details = item && item.details ? item.details : null;
+      if (!details) return;
+      const extracted = cfg.extractValues(details);
+      extracted.forEach((rawVal) => {
+        const rawStr = rawVal ? String(rawVal).trim() : '';
+        const rawNorm = normalizeSearchText(rawStr);
+        if (!rawStr || cfg.ignoredValues.has(rawNorm)) return;
 
-      if (statsMap.has(norm)) {
-        const entry = statsMap.get(norm);
-        entry.count += 1;
-        if (!entry.isDefault && /[A-ZÀ-Ü]/.test(rawBrand) && !/[A-ZÀ-Ü]/.test(entry.label)) {
-          entry.label = rawBrand;
+        const key = cfg.normalizeKey(rawStr);
+        const label = cfg.formatLabel(rawStr);
+        if (!key || !label || key.length < (cfg.minLength || 2)) return;
+
+        if (statsMap.has(key)) {
+          const entry = statsMap.get(key);
+          entry.count += 1;
+          if (!entry.isDefault && /[A-ZÀ-Ü]/.test(label) && !/[A-ZÀ-Ü]/.test(entry.label)) {
+            entry.label = label;
+          }
+        } else {
+          statsMap.set(key, {
+            key,
+            label,
+            count: 1,
+            defaultOrder: cfg.defaults.length + statsMap.size,
+            isDefault: false
+          });
         }
-      } else {
-        statsMap.set(norm, {
-          label: rawBrand,
-          count: 1,
-          defaultOrder: DEFAULT_BATERIA_BRANDS.length + statsMap.size,
-          isDefault: false
-        });
-      }
+      });
     });
   }
 
+  const sortAndFilter = (qVal) => {
+    const list = Array.from(statsMap.values()).filter((entry) => {
+      if (!qVal) return true;
+      return cfg.matchCandidate(entry, qVal);
+    });
+
+    list.sort((a, b) => {
+      if (qVal) {
+        const aStarts = cfg.startsCandidate(a, qVal);
+        const bStarts = cfg.startsCandidate(b, qVal);
+        if (aStarts !== bStarts) return aStarts ? -1 : 1;
+      }
+      if (b.count !== a.count) return b.count - a.count;
+      if (a.defaultOrder !== b.defaultOrder) return a.defaultOrder - b.defaultOrder;
+      return a.label.localeCompare(b.label, 'pt-BR');
+    });
+
+    return list.slice(0, cfg.maxItems || 10);
+  };
+
   const rawNorm = normalizeSearchText(rawQuery);
-  const query = IGNORED_BATERIA_SUGGESTION_VALUES.has(rawNorm) ? '' : rawNorm;
+  const query = cfg.ignoredValues.has(rawNorm) ? '' : cfg.normalizeQuery(rawQuery);
+  let results = sortAndFilter(query);
 
-  const list = Array.from(statsMap.values()).filter((entry) => {
-    if (!query) return true;
-    return normalizeSearchText(entry.label).includes(query);
-  });
+  if (mode === 'focus' && query && results.length === 1 && results[0].key === cfg.normalizeKey(rawQuery)) {
+    results = sortAndFilter('');
+  }
 
-  list.sort((a, b) => {
-    if (query) {
-      const aStarts = normalizeSearchText(a.label).startsWith(query);
-      const bStarts = normalizeSearchText(b.label).startsWith(query);
-      if (aStarts !== bStarts) return aStarts ? -1 : 1;
-    }
-    if (b.count !== a.count) return b.count - a.count;
-    if (a.defaultOrder !== b.defaultOrder) return a.defaultOrder - b.defaultOrder;
-    return a.label.localeCompare(b.label, 'pt-BR');
-  });
-
-  return list.slice(0, 10);
+  return results;
 }
 
-function closeBateriaSuggestions(targetEl, event) {
+function closeCompactSuggestions(targetEl, event) {
   if (event) event.stopPropagation();
   const scope = targetEl && targetEl.closest
-    ? (targetEl.closest('.bateria-autocomplete-wrapper') || targetEl.closest('.form-toggle-field'))
+    ? (targetEl.closest('.compact-suggest-scope') || targetEl.closest('.form-toggle-field'))
     : null;
-  const dropdown = scope ? scope.querySelector('.bateria-suggestions-dropdown') : null;
+  const dropdown = scope ? scope.querySelector('.compact-suggestions-dropdown') : null;
   if (dropdown) {
     dropdown.style.display = 'none';
   }
 }
-window.closeBateriaSuggestions = closeBateriaSuggestions;
+window.closeCompactSuggestions = closeCompactSuggestions;
+window.closeBateriaSuggestions = closeCompactSuggestions;
 
-function closeAllBateriaSuggestions() {
-  document.querySelectorAll('.bateria-suggestions-dropdown').forEach((el) => {
+function closeAllCompactSuggestions(exceptScope = null) {
+  document.querySelectorAll('.compact-suggestions-dropdown').forEach((el) => {
+    if (exceptScope && el.closest('.compact-suggest-scope') === exceptScope) return;
     el.style.display = 'none';
   });
 }
-window.closeAllBateriaSuggestions = closeAllBateriaSuggestions;
+window.closeAllCompactSuggestions = closeAllCompactSuggestions;
+window.closeAllBateriaSuggestions = closeAllCompactSuggestions;
 
-function renderBateriaSuggestions(input) {
+function renderCompactSuggestions(input, mode = 'input') {
   if (!input) return;
-  const wrapper = input.closest('.bateria-autocomplete-wrapper');
-  const dropdown = wrapper ? wrapper.querySelector('.bateria-suggestions-dropdown') : null;
+  const fieldType = input.dataset.suggestType || (input.name === 'bateria' ? 'bateria' : '');
+  const cfg = SUGGESTION_FIELD_CONFIGS[fieldType];
+  if (!cfg) return;
+
+  const scope = input.closest('.compact-suggest-scope');
+  const dropdown = scope ? scope.querySelector('.compact-suggestions-dropdown') : null;
   if (!dropdown) return;
 
-  const suggestions = getBatteryBrandSuggestions(input.value);
-  const curLower = (input.value || '').trim().toLowerCase();
+  closeAllCompactSuggestions(scope);
 
-  if (!suggestions.length || (suggestions.length === 1 && suggestions[0].label.toLowerCase() === curLower)) {
+  const suggestions = getCompactFieldSuggestions(fieldType, input.value, mode);
+  const curKey = cfg.normalizeKey(input.value || '');
+
+  if (
+    !suggestions.length ||
+    (mode === 'input' && suggestions.length === 1 && suggestions[0].key === curKey)
+  ) {
     dropdown.style.display = 'none';
     dropdown.innerHTML = '';
     return;
   }
 
   const hasFrequent = suggestions.some((s) => s.count > 0);
-  const headerLabel = hasFrequent ? 'Mais usadas' : 'Sugestões';
+  const headerLabel = hasFrequent ? `Mais usadas · ${cfg.fieldLabel}` : `Sugestões · ${cfg.fieldLabel}`;
+
+  dropdown.dataset.suggestType = fieldType;
+  dropdown.dataset.targetInputId = input.id || '';
+  dropdown.dataset.targetInputName = input.name || '';
 
   const chipsHtml = suggestions.map((s) => {
-    const isSel = curLower && s.label.toLowerCase() === curLower;
+    const isSel = Boolean(curKey && s.key === curKey);
     const classes = [
-      'bateria-suggestion-chip',
+      'compact-suggestion-chip',
       s.count > 0 ? 'is-frequent' : '',
       isSel ? 'is-selected' : ''
     ].filter(Boolean).join(' ');
-    return `<button type="button" class="${classes}" data-brand="${escapeHtml(s.label)}" onclick="selectBateriaSuggestion(this)">${escapeHtml(s.label)}</button>`;
+    return `<button type="button" class="${classes}" data-value="${escapeHtml(s.label)}" onclick="selectCompactSuggestion(this)">${escapeHtml(s.label)}</button>`;
   }).join('');
 
   dropdown.innerHTML = `
-    <div class="bateria-suggestions-header">
-      <span>${headerLabel}</span>
-      <button type="button" class="bateria-suggestions-close" onclick="closeBateriaSuggestions(this, event)" aria-label="Fechar sugestões">✕</button>
+    <div class="compact-suggestions-header">
+      <span>${escapeHtml(headerLabel)}</span>
+      <button type="button" class="compact-suggestions-close" onclick="closeCompactSuggestions(this, event)" aria-label="Fechar sugestões">✕</button>
     </div>
-    <div class="bateria-suggestions-chips">${chipsHtml}</div>
+    <div class="compact-suggestions-chips">${chipsHtml}</div>
   `;
   dropdown.style.display = 'block';
 }
-window.renderBateriaSuggestions = renderBateriaSuggestions;
+window.renderCompactSuggestions = renderCompactSuggestions;
+window.renderBateriaSuggestions = (input) => renderCompactSuggestions(input, 'input');
 
-function onBateriaInputFocus(input) {
-  renderBateriaSuggestions(input);
+function onCompactSuggestionFocus(input) {
+  renderCompactSuggestions(input, 'focus');
 }
-window.onBateriaInputFocus = onBateriaInputFocus;
+window.onCompactSuggestionFocus = onCompactSuggestionFocus;
 
-function selectBateriaSuggestion(btn) {
+function selectCompactSuggestion(btn) {
   if (!btn) return;
-  const brand = btn.dataset.brand || '';
-  const wrapper = btn.closest('.bateria-autocomplete-wrapper');
-  const container = btn.closest('.form-toggle-field');
-  const input = wrapper ? wrapper.querySelector('input[name="bateria"]') : null;
+  const val = btn.dataset.value || '';
+  const dropdown = btn.closest('.compact-suggestions-dropdown');
+  const scope = btn.closest('.compact-suggest-scope');
+  if (!dropdown || !scope) return;
+
+  const targetId = dropdown.dataset.targetInputId || '';
+  const targetName = dropdown.dataset.targetInputName || '';
+  const input = (targetId ? document.getElementById(targetId) : null) ||
+    (targetName ? scope.querySelector(`input[name="${targetName}"]`) : null) ||
+    scope.querySelector('input[data-suggest-type]');
   if (!input) return;
 
-  input.value = brand;
-  updateBateriaButtonsUI(container, brand);
-  closeBateriaSuggestions(wrapper);
-}
-window.selectBateriaSuggestion = selectBateriaSuggestion;
+  const finalVal = (input.dataset.suggestType === 'pneuMedida' && typeof formatTireSize === 'function')
+    ? formatTireSize(val)
+    : val;
+  input.value = finalVal;
 
-function onBateriaInputKeydown(event, input) {
+  if (input.dataset.suggestType === 'bateria') {
+    updateBateriaButtonsUI(input.closest('.form-toggle-field'), finalVal);
+  }
+
+  closeCompactSuggestions(scope);
+}
+window.selectCompactSuggestion = selectCompactSuggestion;
+
+function onCompactSuggestionKeydown(event, input) {
   if (!event) return;
   if (event.key === 'Escape') {
-    closeBateriaSuggestions(input);
+    closeCompactSuggestions(input);
   }
 }
-window.onBateriaInputKeydown = onBateriaInputKeydown;
+window.onCompactSuggestionKeydown = onCompactSuggestionKeydown;
 
-if (!window._bateriaAutocompleteListenersBound) {
-  window._bateriaAutocompleteListenersBound = true;
-  const handleOutsideBateria = (event) => {
+function onCompactSuggestionInputChanged(input) {
+  if (!input) return;
+  const fieldType = input.dataset.suggestType || '';
+  if (fieldType === 'pneuMedida' && typeof formatTireSize === 'function') {
+    input.value = formatTireSize(input.value);
+  } else if (fieldType === 'bateria') {
+    updateBateriaButtonsUI(input.closest('.form-toggle-field'), input.value);
+  }
+  renderCompactSuggestions(input, 'input');
+}
+window.onCompactSuggestionInputChanged = onCompactSuggestionInputChanged;
+
+if (!window._compactAutocompleteListenersBound) {
+  window._compactAutocompleteListenersBound = true;
+  const handleOutsideCompactSuggestion = (event) => {
     const t = event && event.target && event.target.closest ? event.target : null;
-    if (!t || (!t.closest('.bateria-autocomplete-wrapper') && !t.closest('.bateria-quick-options'))) {
-      closeAllBateriaSuggestions();
+    if (!t) {
+      closeAllCompactSuggestions();
+      return;
+    }
+    if (
+      !t.closest('.compact-suggestions-dropdown') &&
+      !t.closest('[data-suggest-type]') &&
+      !t.closest('.bateria-quick-options')
+    ) {
+      closeAllCompactSuggestions();
     }
   };
-  document.addEventListener('click', handleOutsideBateria);
-  document.addEventListener('focusin', handleOutsideBateria);
+  document.addEventListener('click', handleOutsideCompactSuggestion);
+  document.addEventListener('focusin', handleOutsideCompactSuggestion);
 }
 
 function setBateriaOption(btn, optValue) {
@@ -5619,15 +5747,13 @@ function setBateriaOption(btn, optValue) {
   } else {
     input.value = optValue;
     updateBateriaButtonsUI(container, optValue);
-    closeBateriaSuggestions(container);
+    closeCompactSuggestions(container);
   }
 }
 window.setBateriaOption = setBateriaOption;
 
 function onBateriaInputChanged(input) {
-  const container = input ? input.closest('.form-toggle-field') : null;
-  updateBateriaButtonsUI(container, input.value);
-  renderBateriaSuggestions(input);
+  onCompactSuggestionInputChanged(input);
 }
 window.onBateriaInputChanged = onBateriaInputChanged;
 
