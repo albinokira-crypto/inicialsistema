@@ -49,7 +49,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.56.1';
+let CURRENT_APP_VERSION = 'v2.56.2';
 
 const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
 const SMOOTH_REVEAL_CLASSES = [
@@ -4689,20 +4689,7 @@ function renderDynamicSurveyFields() {
       <input type="hidden" id="input_parabrisa" name="parabrisa" value="Bom" />
     </div>
 
-    <div class="form-toggle-field" style="grid-column: 1 / -1;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 4px;">
-        <span class="status-label" style="margin: 0;">Bateria / Marca</span>
-        <div class="bateria-quick-options" style="display: inline-flex; gap: 4px;">
-          <button type="button" class="btn-bat-opt btn-bat-sem" onclick="setBateriaOption(this, 'Sem')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
-            Sem
-          </button>
-          <button type="button" class="btn-bat-opt btn-bat-ni" onclick="setBateriaOption(this, 'N/I')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
-            N/I
-          </button>
-        </div>
-      </div>
-      <input type="text" name="bateria" oninput="onBateriaInputChanged(this)" placeholder="Marca da bateria (ou selecione Sem / N/I)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;" />
-    </div>
+    ${renderBateriaFieldHtml({ fullWidth: true })}
 
     <div class="form-toggle-field" style="grid-column: 1 / -1;">
       <span class="status-label">Número do Motor?</span>
@@ -4861,20 +4848,7 @@ function renderDynamicSurveyFields() {
         <input type="hidden" id="input_placa_chassi" name="placaChassi" value="Confere" />
       </div>
 
-      <div class="form-toggle-field">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 4px;">
-          <span class="status-label" style="margin: 0;">Bateria / Marca</span>
-          <div class="bateria-quick-options" style="display: inline-flex; gap: 4px;">
-            <button type="button" class="btn-bat-opt btn-bat-sem" onclick="setBateriaOption(this, 'Sem')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
-              Sem
-            </button>
-            <button type="button" class="btn-bat-opt btn-bat-ni" onclick="setBateriaOption(this, 'N/I')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
-              N/I
-            </button>
-          </div>
-        </div>
-        <input type="text" id="input_bateria" name="bateria" oninput="onBateriaInputChanged(this)" placeholder="Marca da bateria (ou selecione Sem / N/I)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;" />
-      </div>
+      ${renderBateriaFieldHtml({ id: 'input_bateria' })}
     `;
 
     const detailedRessalvasAndEstimateHtml = `
@@ -5419,6 +5393,216 @@ window.limparPecasRessalva = function(silent = false) {
   renderPecasRessalvaBadges();
 };
 
+const DEFAULT_BATERIA_BRANDS = [
+  'Moura',
+  'Heliar',
+  'Tudor',
+  'Zetta',
+  'Cral',
+  'Bosch',
+  'ACDelco',
+  'Freedom',
+  'Pioneiro',
+  'Kondor',
+  'Baterax',
+  'Route',
+  'Erbs',
+  'Reifor',
+  'Exide'
+];
+
+const IGNORED_BATERIA_SUGGESTION_VALUES = new Set([
+  '',
+  'sem',
+  'ausente',
+  'n/i',
+  'ni',
+  'nao informado',
+  's/n',
+  'nao',
+  '-'
+]);
+
+function renderBateriaFieldHtml(options = {}) {
+  const idAttr = options.id ? `id="${escapeHtml(options.id)}" ` : '';
+  const fieldStyle = options.fullWidth ? ' style="grid-column: 1 / -1;"' : '';
+  return `
+    <div class="form-toggle-field"${fieldStyle}>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; flex-wrap: wrap; gap: 4px;">
+        <span class="status-label" style="margin: 0;">Bateria / Marca</span>
+        <div class="bateria-quick-options" style="display: inline-flex; gap: 4px;">
+          <button type="button" class="btn-bat-opt btn-bat-sem" onclick="setBateriaOption(this, 'Sem')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
+            Sem
+          </button>
+          <button type="button" class="btn-bat-opt btn-bat-ni" onclick="setBateriaOption(this, 'N/I')" style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #475569; font-size: 0.74rem; font-weight: 700; padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s ease;">
+            N/I
+          </button>
+        </div>
+      </div>
+      <div class="bateria-autocomplete-wrapper">
+        <input type="text" ${idAttr}name="bateria" autocomplete="off" onfocus="onBateriaInputFocus(this)" onclick="onBateriaInputFocus(this)" oninput="onBateriaInputChanged(this)" onkeydown="onBateriaInputKeydown(event, this)" placeholder="Marca da bateria (ou selecione Sem / N/I)" style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;" />
+        <div class="bateria-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+      </div>
+    </div>
+  `;
+}
+
+function getBatteryBrandSuggestions(rawQuery = '') {
+  const statsMap = new Map();
+
+  DEFAULT_BATERIA_BRANDS.forEach((brand, index) => {
+    const key = normalizeSearchText(brand);
+    if (!key) return;
+    statsMap.set(key, {
+      label: brand,
+      count: 0,
+      defaultOrder: index,
+      isDefault: true
+    });
+  });
+
+  if (Array.isArray(items)) {
+    items.forEach((item) => {
+      const rawBrand = item && item.details && item.details.bateria ? String(item.details.bateria).trim() : '';
+      const norm = normalizeSearchText(rawBrand);
+      if (!norm || IGNORED_BATERIA_SUGGESTION_VALUES.has(norm) || norm.length < 2) return;
+
+      if (statsMap.has(norm)) {
+        const entry = statsMap.get(norm);
+        entry.count += 1;
+        if (!entry.isDefault && /[A-ZÀ-Ü]/.test(rawBrand) && !/[A-ZÀ-Ü]/.test(entry.label)) {
+          entry.label = rawBrand;
+        }
+      } else {
+        statsMap.set(norm, {
+          label: rawBrand,
+          count: 1,
+          defaultOrder: DEFAULT_BATERIA_BRANDS.length + statsMap.size,
+          isDefault: false
+        });
+      }
+    });
+  }
+
+  const rawNorm = normalizeSearchText(rawQuery);
+  const query = IGNORED_BATERIA_SUGGESTION_VALUES.has(rawNorm) ? '' : rawNorm;
+
+  const list = Array.from(statsMap.values()).filter((entry) => {
+    if (!query) return true;
+    return normalizeSearchText(entry.label).includes(query);
+  });
+
+  list.sort((a, b) => {
+    if (query) {
+      const aStarts = normalizeSearchText(a.label).startsWith(query);
+      const bStarts = normalizeSearchText(b.label).startsWith(query);
+      if (aStarts !== bStarts) return aStarts ? -1 : 1;
+    }
+    if (b.count !== a.count) return b.count - a.count;
+    if (a.defaultOrder !== b.defaultOrder) return a.defaultOrder - b.defaultOrder;
+    return a.label.localeCompare(b.label, 'pt-BR');
+  });
+
+  return list.slice(0, 10);
+}
+
+function closeBateriaSuggestions(targetEl, event) {
+  if (event) event.stopPropagation();
+  const scope = targetEl && targetEl.closest
+    ? (targetEl.closest('.bateria-autocomplete-wrapper') || targetEl.closest('.form-toggle-field'))
+    : null;
+  const dropdown = scope ? scope.querySelector('.bateria-suggestions-dropdown') : null;
+  if (dropdown) {
+    dropdown.style.display = 'none';
+  }
+}
+window.closeBateriaSuggestions = closeBateriaSuggestions;
+
+function closeAllBateriaSuggestions() {
+  document.querySelectorAll('.bateria-suggestions-dropdown').forEach((el) => {
+    el.style.display = 'none';
+  });
+}
+window.closeAllBateriaSuggestions = closeAllBateriaSuggestions;
+
+function renderBateriaSuggestions(input) {
+  if (!input) return;
+  const wrapper = input.closest('.bateria-autocomplete-wrapper');
+  const dropdown = wrapper ? wrapper.querySelector('.bateria-suggestions-dropdown') : null;
+  if (!dropdown) return;
+
+  const suggestions = getBatteryBrandSuggestions(input.value);
+  const curLower = (input.value || '').trim().toLowerCase();
+
+  if (!suggestions.length || (suggestions.length === 1 && suggestions[0].label.toLowerCase() === curLower)) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  const hasFrequent = suggestions.some((s) => s.count > 0);
+  const headerLabel = hasFrequent ? 'Mais usadas' : 'Sugestões';
+
+  const chipsHtml = suggestions.map((s) => {
+    const isSel = curLower && s.label.toLowerCase() === curLower;
+    const classes = [
+      'bateria-suggestion-chip',
+      s.count > 0 ? 'is-frequent' : '',
+      isSel ? 'is-selected' : ''
+    ].filter(Boolean).join(' ');
+    return `<button type="button" class="${classes}" data-brand="${escapeHtml(s.label)}" onclick="selectBateriaSuggestion(this)">${escapeHtml(s.label)}</button>`;
+  }).join('');
+
+  dropdown.innerHTML = `
+    <div class="bateria-suggestions-header">
+      <span>${headerLabel}</span>
+      <button type="button" class="bateria-suggestions-close" onclick="closeBateriaSuggestions(this, event)" aria-label="Fechar sugestões">✕</button>
+    </div>
+    <div class="bateria-suggestions-chips">${chipsHtml}</div>
+  `;
+  dropdown.style.display = 'block';
+}
+window.renderBateriaSuggestions = renderBateriaSuggestions;
+
+function onBateriaInputFocus(input) {
+  renderBateriaSuggestions(input);
+}
+window.onBateriaInputFocus = onBateriaInputFocus;
+
+function selectBateriaSuggestion(btn) {
+  if (!btn) return;
+  const brand = btn.dataset.brand || '';
+  const wrapper = btn.closest('.bateria-autocomplete-wrapper');
+  const container = btn.closest('.form-toggle-field');
+  const input = wrapper ? wrapper.querySelector('input[name="bateria"]') : null;
+  if (!input) return;
+
+  input.value = brand;
+  updateBateriaButtonsUI(container, brand);
+  closeBateriaSuggestions(wrapper);
+}
+window.selectBateriaSuggestion = selectBateriaSuggestion;
+
+function onBateriaInputKeydown(event, input) {
+  if (!event) return;
+  if (event.key === 'Escape') {
+    closeBateriaSuggestions(input);
+  }
+}
+window.onBateriaInputKeydown = onBateriaInputKeydown;
+
+if (!window._bateriaAutocompleteListenersBound) {
+  window._bateriaAutocompleteListenersBound = true;
+  const handleOutsideBateria = (event) => {
+    const t = event && event.target && event.target.closest ? event.target : null;
+    if (!t || (!t.closest('.bateria-autocomplete-wrapper') && !t.closest('.bateria-quick-options'))) {
+      closeAllBateriaSuggestions();
+    }
+  };
+  document.addEventListener('click', handleOutsideBateria);
+  document.addEventListener('focusin', handleOutsideBateria);
+}
+
 function setBateriaOption(btn, optValue) {
   const container = btn ? btn.closest('.form-toggle-field') : null;
   const input = container ? container.querySelector('input[name="bateria"]') : (document.getElementById('input_bateria') || document.querySelector('input[name="bateria"]'));
@@ -5435,6 +5619,7 @@ function setBateriaOption(btn, optValue) {
   } else {
     input.value = optValue;
     updateBateriaButtonsUI(container, optValue);
+    closeBateriaSuggestions(container);
   }
 }
 window.setBateriaOption = setBateriaOption;
@@ -5442,6 +5627,7 @@ window.setBateriaOption = setBateriaOption;
 function onBateriaInputChanged(input) {
   const container = input ? input.closest('.form-toggle-field') : null;
   updateBateriaButtonsUI(container, input.value);
+  renderBateriaSuggestions(input);
 }
 window.onBateriaInputChanged = onBateriaInputChanged;
 
