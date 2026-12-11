@@ -49,7 +49,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.56.3';
+let CURRENT_APP_VERSION = 'v2.56.4';
 
 const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
 const SMOOTH_REVEAL_CLASSES = [
@@ -3572,7 +3572,9 @@ function getSurveyText(id) {
     return val || 'Não';
   };
 
-  const radioVal = details.radio === 'Original' ? 'original' : (details.radioBrand || 'Outra');
+  const radioVal = details.radio === 'Original'
+    ? 'original'
+    : (details.radioBrand || (details.radio === 'N/I' ? 'N/I' : 'Marca'));
 
   const formatBateriaReportVal = (val, defaultVal = '') => {
     if (!val || !String(val).trim()) return defaultVal;
@@ -4046,20 +4048,23 @@ function handleAction(action, id) {
     Object.keys(item.details).forEach((key) => {
       const input = dynamicFieldsContainer.querySelector(`[name="${key}"]`);
       if (input) {
-        input.value = item.details[key];
+        const rawDetailVal = item.details[key];
+        const effectiveDetailVal = (key === 'radio' && rawDetailVal === 'Outra') ? 'Marca' : rawDetailVal;
+        input.value = effectiveDetailVal;
         
         const container = input.id ? dynamicFieldsContainer.querySelector(`.type-buttons-container[data-input-id="${input.id}"]`) : null;
         if (container) {
           container.querySelectorAll('.type-btn').forEach((b) => {
-            b.classList.toggle('active', b.dataset.value === item.details[key]);
+            b.classList.toggle('active', b.dataset.value === effectiveDetailVal);
           });
         }
         
         if (key === 'radio') {
           const brandInput = document.getElementById('input_radio_brand');
           if (brandInput) {
-            brandInput.style.display = item.details[key] === 'Outra' ? 'block' : 'none';
-            brandInput.required = item.details[key] === 'Outra';
+            const showBrand = isRadioBrandMode(effectiveDetailVal);
+            brandInput.style.display = showBrand ? 'block' : 'none';
+            brandInput.required = showBrand;
           }
         }
 
@@ -4668,16 +4673,7 @@ function renderDynamicSurveyFields() {
       <input type="hidden" id="input_chave" name="chaveRoda" value="Não" />
     </div>
 
-    <div class="form-toggle-field" style="grid-column: 1 / -1;">
-      <span class="status-label">Rádio / Marca</span>
-      <div class="type-buttons-container radio-toggle" data-input-id="input_radio" style="margin-bottom: 8px;">
-        <button type="button" class="type-btn active" data-value="Original">Original</button>
-        <button type="button" class="type-btn" data-value="Outra">Outra</button>
-        <button type="button" class="type-btn" data-value="N/I">N/I</button>
-      </div>
-      <input type="hidden" id="input_radio" name="radio" value="Original" />
-      <input type="text" id="input_radio_brand" name="radioBrand" placeholder="Digite a marca do rádio" style="display: none;" />
-    </div>
+    ${renderRadioFieldHtml()}
 
     <div class="form-toggle-field">
       <span class="status-label">Parabrisa</span>
@@ -4922,16 +4918,7 @@ function renderDynamicSurveyFields() {
         <input type="hidden" id="input_chave" name="chaveRoda" value="Não" />
       </div>
 
-      <div class="form-toggle-field" style="grid-column: 1 / -1;">
-        <span class="status-label">Rádio / Marca</span>
-        <div class="type-buttons-container radio-toggle" data-input-id="input_radio" style="margin-bottom: 8px;">
-          <button type="button" class="type-btn active" data-value="Original">Original</button>
-          <button type="button" class="type-btn" data-value="Outra">Outra</button>
-          <button type="button" class="type-btn" data-value="N/I">N/I</button>
-        </div>
-        <input type="hidden" id="input_radio" name="radio" value="Original" />
-        <input type="text" id="input_radio_brand" name="radioBrand" placeholder="Digite a marca do rádio" style="display: none;" />
-      </div>
+      ${renderRadioFieldHtml()}
 
       <div class="form-toggle-field">
         <span class="status-label">Parabrisa</span>
@@ -5210,8 +5197,17 @@ function renderDynamicSurveyFields() {
       if (container.classList.contains('radio-toggle')) {
         const brandInput = document.getElementById('input_radio_brand');
         if (brandInput) {
-          brandInput.style.display = value === 'Outra' ? 'block' : 'none';
-          brandInput.required = value === 'Outra';
+          const showBrand = isRadioBrandMode(value);
+          brandInput.style.display = showBrand ? 'block' : 'none';
+          brandInput.required = showBrand;
+          if (showBrand) {
+            setTimeout(() => {
+              brandInput.focus();
+              renderCompactSuggestions(brandInput, 'focus');
+            }, 50);
+          } else {
+            closeCompactSuggestions(brandInput);
+          }
         }
       }
 
@@ -5406,16 +5402,20 @@ const IGNORED_COMMON_SUGGESTION_VALUES = new Set([
   '-'
 ]);
 
-const SUGGESTION_FIELD_CONFIGS = {
-  bateria: {
-    fieldLabel: 'Bateria',
-    defaults: [
-      'Moura', 'Heliar', 'Tudor', 'Zetta', 'Cral', 'Bosch',
-      'ACDelco', 'Freedom', 'Pioneiro', 'Kondor', 'Baterax',
-      'Route', 'Erbs', 'Reifor', 'Exide'
-    ],
-    ignoredValues: IGNORED_COMMON_SUGGESTION_VALUES,
-    extractValues: (details) => [details.bateria],
+const IGNORED_RADIO_SUGGESTION_VALUES = new Set([
+  ...IGNORED_COMMON_SUGGESTION_VALUES,
+  'outra',
+  'outro',
+  'original',
+  'marca'
+]);
+
+function makeTextSuggestionConfig(fieldLabel, defaults, extractValues, ignoredValues = IGNORED_COMMON_SUGGESTION_VALUES) {
+  return {
+    fieldLabel,
+    defaults,
+    ignoredValues,
+    extractValues,
     normalizeKey: (val) => normalizeSearchText(val),
     formatLabel: (val) => String(val || '').trim(),
     normalizeQuery: (raw) => normalizeSearchText(raw),
@@ -5423,30 +5423,38 @@ const SUGGESTION_FIELD_CONFIGS = {
     startsCandidate: (entry, query) => normalizeSearchText(entry.label).startsWith(query),
     minLength: 2,
     maxItems: 10
-  },
-  pneuMarca: {
-    fieldLabel: 'Marca do Pneu',
-    defaults: [
+  };
+}
+
+function isRadioBrandMode(value) {
+  return value === 'Marca' || value === 'Outra';
+}
+
+const SUGGESTION_FIELD_CONFIGS = {
+  bateria: makeTextSuggestionConfig(
+    'Bateria',
+    [
+      'Moura', 'Heliar', 'Tudor', 'Zetta', 'Cral', 'Bosch',
+      'ACDelco', 'Freedom', 'Pioneiro', 'Kondor', 'Baterax',
+      'Route', 'Erbs', 'Reifor', 'Exide'
+    ],
+    (details) => [details.bateria]
+  ),
+  pneuMarca: makeTextSuggestionConfig(
+    'Marca do Pneu',
+    [
       'Pirelli', 'Goodyear', 'Michelin', 'Bridgestone', 'Firestone',
       'Continental', 'Dunlop', 'Hankook', 'Yokohama', 'Kumho',
       'Westlake', 'Linglong', 'Xbri', 'Formula', 'Fate'
     ],
-    ignoredValues: IGNORED_COMMON_SUGGESTION_VALUES,
-    extractValues: (details) => [
+    (details) => [
       details.pneu_dd_marca,
       details.pneu_de_marca,
       details.pneu_td_marca,
       details.pneu_te_marca,
       details.estepe_marca
-    ],
-    normalizeKey: (val) => normalizeSearchText(val),
-    formatLabel: (val) => String(val || '').trim(),
-    normalizeQuery: (raw) => normalizeSearchText(raw),
-    matchCandidate: (entry, query) => normalizeSearchText(entry.label).includes(query),
-    startsCandidate: (entry, query) => normalizeSearchText(entry.label).startsWith(query),
-    minLength: 2,
-    maxItems: 10
-  },
+    ]
+  ),
   pneuMedida: {
     fieldLabel: 'Medida do Pneu',
     defaults: [
@@ -5475,8 +5483,39 @@ const SUGGESTION_FIELD_CONFIGS = {
     startsCandidate: (entry, query) => entry.key.startsWith(query),
     minLength: 4,
     maxItems: 10
-  }
+  },
+  radioBrand: makeTextSuggestionConfig(
+    'Marca do Rádio',
+    [
+      'Pioneer', 'Pósitron', 'Multilaser', 'Sony', 'Kenwood', 'Alpine',
+      'JVC', 'Roadstar', 'First Option', 'H-Buster', 'Clarion',
+      'Napoli', 'Philco', 'Lenoxx', 'Taramps'
+    ],
+    (details) => {
+      if (!details || details.radio === 'Original' || details.radio === 'N/I') return [];
+      return [details.radioBrand];
+    },
+    IGNORED_RADIO_SUGGESTION_VALUES
+  )
 };
+
+function renderRadioFieldHtml() {
+  return `
+    <div class="form-toggle-field" style="grid-column: 1 / -1;">
+      <span class="status-label">Rádio / Marca</span>
+      <div class="type-buttons-container radio-toggle" data-input-id="input_radio" style="margin-bottom: 8px;">
+        <button type="button" class="type-btn active" data-value="Original">Original</button>
+        <button type="button" class="type-btn" data-value="Marca">Marca</button>
+        <button type="button" class="type-btn" data-value="N/I">N/I</button>
+      </div>
+      <input type="hidden" id="input_radio" name="radio" value="Original" />
+      <div class="compact-suggest-scope">
+        <input type="text" id="input_radio_brand" name="radioBrand" data-suggest-type="radioBrand" autocomplete="off" onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)" oninput="onCompactSuggestionInputChanged(this)" onkeydown="onCompactSuggestionKeydown(event, this)" placeholder="Digite a marca do rádio" style="display: none; width: 100%; box-sizing: border-box;" />
+        <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+      </div>
+    </div>
+  `;
+}
 
 function renderBateriaFieldHtml(options = {}) {
   const idAttr = options.id ? `id="${escapeHtml(options.id)}" ` : '';

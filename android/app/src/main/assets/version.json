@@ -1,7 +1,7 @@
 {
-  "version": "2.56.3",
-  "versionCode": 2563,
-  "updatedAt": "2026-12-10T23:15:00.000Z",
-  "buildDate": "2026-12-10T23:15:00.000Z",
-  "changelog": "Adiciona sugestoes compactas das marcas e medidas de pneus mais usadas no relatorio detalhado. v2.56.3."
+  "version": "2.56.4",
+  "versionCode": 2564,
+  "updatedAt": "2026-12-11T18:25:00.000Z",
+  "buildDate": "2026-12-11T18:25:00.000Z",
+  "changelog": "Renomeia botao Outra para Marca no campo Radio / Marca e adiciona sugestoes compactas das marcas de radio mais usadas. v2.56.4."
 }
