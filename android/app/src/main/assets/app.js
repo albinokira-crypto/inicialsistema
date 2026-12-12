@@ -45,11 +45,21 @@ function homeLogout() {
   localStorage.removeItem('authenticated');
   if (savedFolder) localStorage.setItem('photo_folder_name_friendly', savedFolder);
   if (savedCamera) localStorage.setItem('preferred_camera_label', savedCamera);
-  window.location.href = 'index.html';
+  window.location.replace('index.html');
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.56.4';
+let CURRENT_APP_VERSION = 'v2.57.0';
+let appNavStack = [];
+
+function pushAppNavSnapshot() {
+  appNavStack.push({
+    day: selectedDay,
+    showOficinas: showOficinasInTodasVistorias,
+    oficina: selectedOficinaForTodasVistorias
+  });
+  if (appNavStack.length > 20) appNavStack.shift();
+}
 
 const SMOOTH_REVEAL_DIRS = ['bottom', 'left', 'right'];
 const SMOOTH_REVEAL_CLASSES = [
@@ -1347,6 +1357,9 @@ if (clearSearchButton) {
 dayTabs.addEventListener('click', (event) => {
   const target = event.target;
   if (!target.matches('.tab-btn')) return;
+  if (target.dataset.day && target.dataset.day !== selectedDay) {
+    pushAppNavSnapshot();
+  }
   selectedDay = target.dataset.day;
   
   if (['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'].includes(selectedDay)) {
@@ -2413,6 +2426,17 @@ function handleMenuButtonClick(targetDay) {
     const homeSummaryCardEl = document.getElementById('homeSummaryCard');
     const appHeaderEl = document.getElementById('appHeader');
     const appContentEl = document.getElementById('appContent');
+    const wasInContent = Boolean(appContentEl && appContentEl.style.display !== 'none' && !appContentEl.hidden);
+
+    if (!wasInContent) {
+      appNavStack = [];
+    } else if (targetDay !== selectedDay) {
+      pushAppNavSnapshot();
+    }
+
+    if (typeof window._vistoriasEnsureWebHistory === 'function') {
+      window._vistoriasEnsureWebHistory();
+    }
 
     if (targetDay === 'Vistorias') {
       selectedDay = getAutomaticDayOfWeek() || 'Segunda';
@@ -2513,6 +2537,7 @@ window.openMenuSection = function(targetDay) {
 };
 
 window.backToHomeMenu = function() {
+  appNavStack = [];
   selectedOficinaForTodasVistorias = null;
   showOficinasInTodasVistorias = false;
   selectedTodasVistoriasFilter = 'Vistorias';
@@ -3007,6 +3032,9 @@ function render() {
       const backBtn = itemList.querySelector('#backToOficinasList');
       if (backBtn) {
         backBtn.addEventListener('click', () => {
+          if (appNavStack.length > 0 && appNavStack[appNavStack.length - 1].oficina === null) {
+            appNavStack.pop();
+          }
           selectedOficinaForTodasVistorias = null;
           showOficinasInTodasVistorias = true;
           render();
@@ -3119,6 +3147,7 @@ function render() {
 
       itemList.querySelectorAll('[data-oficina-btn-id]').forEach(btn => {
         btn.addEventListener('click', () => {
+          pushAppNavSnapshot();
           selectedOficinaForTodasVistorias = btn.dataset.oficinaBtnId;
           selectedTodasVistoriasFilter = 'Vistorias';
           render();
@@ -8505,8 +8534,12 @@ function renderPhotoGrid(photos) {
 function viewFullImage(url, isVid) {
   const overlay = document.createElement('div');
   overlay.className = 'photo-modal-overlay';
+  overlay.dataset.dynamicLightbox = '1';
+  overlay.style.zIndex = '10050';
   overlay.style.cursor = 'pointer';
-  overlay.onclick = () => document.body.removeChild(overlay);
+  overlay.onclick = () => {
+    if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  };
   
   if (isVid) {
     const vid = document.createElement('video');
@@ -9105,29 +9138,307 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-window.onAndroidBackButtonPressed = function() {
-  const systemSettingsModal = document.getElementById('systemSettingsModal');
-  if (systemSettingsModal && systemSettingsModal.style.display === 'flex') {
-    systemSettingsModal.style.display = 'none';
-    return true;
+(function initVistoriasModalScrollLockAndBack() {
+  const MODAL_SELECTOR = '.photo-modal-overlay, [data-focus-modal="true"]';
+
+  function isOverlayVisible(el) {
+    if (!el || el.hidden) return false;
+    const cs = window.getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
   }
-  
-  const photoManagerModal = document.getElementById('photoManagerModal');
-  if (photoManagerModal && photoManagerModal.style.display === 'flex') {
-    const closePhotoManagerButton = document.getElementById('closePhotoManagerButton');
-    if (closePhotoManagerButton) closePhotoManagerButton.click();
+
+  function getVisibleModals() {
+    const list = Array.from(document.querySelectorAll(MODAL_SELECTOR)).filter(isOverlayVisible);
+    return list.sort((a, b) => {
+      const za = parseInt(window.getComputedStyle(a).zIndex, 10) || 0;
+      const zb = parseInt(window.getComputedStyle(b).zIndex, 10) || 0;
+      return za - zb;
+    });
+  }
+
+  function syncBodyScrollLock() {
+    const hasModal = getVisibleModals().length > 0;
+    document.documentElement.classList.toggle('modal-scroll-locked', hasModal);
+    document.body.classList.toggle('modal-scroll-locked', hasModal);
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(syncBodyScrollLock).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden']
+    });
+  }
+  syncBodyScrollLock();
+
+  let touchStartY = 0;
+  let touchStartX = 0;
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches && e.touches.length === 1) {
+      touchStartY = e.touches[0].clientY;
+      touchStartX = e.touches[0].clientX;
+    }
+  }, { passive: true });
+
+  function isTouchInteractiveTarget(target) {
+    if (!(target instanceof Element)) return false;
+    return Boolean(target.closest('input[type="range"], canvas, select, [data-allow-touch]'));
+  }
+
+  function findScrollableAncestor(target, boundary, dx, dy) {
+    let cur = target instanceof Element ? target : target?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const cs = window.getComputedStyle(cur);
+      const canScrollX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && cur.scrollWidth > cur.clientWidth + 1;
+      const canScrollY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 1;
+
+      if (canScrollX && Math.abs(dx) > Math.abs(dy)) {
+        return { el: cur, axis: 'x' };
+      }
+      if (canScrollY && Math.abs(dy) >= Math.abs(dx)) {
+        const atTop = cur.scrollTop <= 0;
+        const atBottom = cur.scrollTop + cur.clientHeight >= cur.scrollHeight - 1;
+        if ((dy < 0 && !atTop) || (dy > 0 && !atBottom) || dy === 0) {
+          return { el: cur, axis: 'y' };
+        }
+      }
+      if (cur === boundary) break;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  document.addEventListener('touchmove', (e) => {
+    const visible = getVisibleModals();
+    if (visible.length === 0) return;
+    if (e.touches && e.touches.length > 1) return;
+
+    const topModal = visible[visible.length - 1];
+    const target = e.target;
+    if (!(target instanceof Node) || !topModal.contains(target)) {
+      e.preventDefault();
+      return;
+    }
+
+    if (isTouchInteractiveTarget(target)) return;
+
+    const currentY = e.touches && e.touches[0] ? e.touches[0].clientY : touchStartY;
+    const currentX = e.touches && e.touches[0] ? e.touches[0].clientX : touchStartX;
+    const dy = touchStartY - currentY;
+    const dx = touchStartX - currentX;
+
+    const match = findScrollableAncestor(target, topModal, dx, dy);
+    if (!match) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  document.addEventListener('wheel', (e) => {
+    const visible = getVisibleModals();
+    if (visible.length === 0) return;
+
+    const topModal = visible[visible.length - 1];
+    const target = e.target;
+    if (!(target instanceof Node) || !topModal.contains(target)) {
+      e.preventDefault();
+      return;
+    }
+
+    const match = findScrollableAncestor(target, topModal, e.deltaX || 0, e.deltaY || 0);
+    if (!match) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  function hideEl(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  const CLOSE_HANDLERS = {
+    webExitConfirmModal: () => closeWebExitConfirmModal(false),
+    vpZonesGridModal: () => typeof window.vpCloseZonesGridModal === 'function' ? window.vpCloseZonesGridModal() : hideEl('vpZonesGridModal'),
+    vpEditPartModal: () => typeof window.vpCloseEditPartModal === 'function' ? window.vpCloseEditPartModal() : hideEl('vpEditPartModal'),
+    vpQuickTransferModal: () => typeof window.vpCloseQuickTransferModal === 'function' ? window.vpCloseQuickTransferModal() : hideEl('vpQuickTransferModal'),
+    vpReorderPositionModal: () => typeof window.vpCloseReorderPositionModal === 'function' ? window.vpCloseReorderPositionModal() : hideEl('vpReorderPositionModal'),
+    vpAddCustomModal: () => typeof window.vpCloseAddCustomModal === 'function' ? window.vpCloseAddCustomModal() : hideEl('vpAddCustomModal'),
+    vpTireCopyModal: () => typeof window.vpCloseTireCopyModal === 'function' ? window.vpCloseTireCopyModal() : hideEl('vpTireCopyModal'),
+    vpCopyPartsModal: () => typeof window.vpCloseCopyPartsModal === 'function' ? window.vpCloseCopyPartsModal() : hideEl('vpCopyPartsModal'),
+    vpCreateCustomTabModal: () => typeof window.vpCloseCreateCustomTabModal === 'function' ? window.vpCloseCreateCustomTabModal() : hideEl('vpCreateCustomTabModal'),
+    photoManagerModal: () => {
+      const btn = document.getElementById('closePhotoManagerButton');
+      if (btn) btn.click();
+      else hideEl('photoManagerModal');
+    },
+    vpSearchModal: () => typeof window.vpCloseSearchModal === 'function' ? window.vpCloseSearchModal() : hideEl('vpSearchModal'),
+    vpReviewSheetModal: () => typeof window.vpCloseReviewSheet === 'function' ? window.vpCloseReviewSheet() : hideEl('vpReviewSheetModal'),
+    vehiclePartsModal: () => typeof window.closeVehiclePartsModal === 'function' ? window.closeVehiclePartsModal() : hideEl('vehiclePartsModal'),
+    stageManagerModal: () => typeof window.closeStageManagerModal === 'function' ? window.closeStageManagerModal() : hideEl('stageManagerModal'),
+    reportPreviewModal: () => typeof window.closeReportPreviewModal === 'function' ? window.closeReportPreviewModal() : hideEl('reportPreviewModal'),
+    manageCompaniesModal: () => typeof window.closeManageCompaniesModal === 'function' ? window.closeManageCompaniesModal() : hideEl('manageCompaniesModal'),
+    selectCameraModal: () => typeof window.closeSelectCameraModal === 'function' ? window.closeSelectCameraModal() : hideEl('selectCameraModal'),
+    agendarVistoriaModal: () => typeof window.closeAgendarModal === 'function' ? window.closeAgendarModal() : hideEl('agendarVistoriaModal'),
+    backupPasteImportModal: () => typeof window.closePasteImportModal === 'function' ? window.closePasteImportModal() : hideEl('backupPasteImportModal'),
+    backupExportModal: () => typeof window.closeBackupExportModal === 'function' ? window.closeBackupExportModal() : hideEl('backupExportModal'),
+    quickAddOficinaModal: () => typeof window.closeQuickAddOficinaModal === 'function' ? window.closeQuickAddOficinaModal() : hideEl('quickAddOficinaModal'),
+    systemSettingsModal: () => typeof window.closeSystemSettings === 'function' ? window.closeSystemSettings() : hideEl('systemSettingsModal')
+  };
+
+  function closeTopmostModal() {
+    const visible = getVisibleModals();
+    if (visible.length === 0) return false;
+    const top = visible[visible.length - 1];
+
+    if (top.dataset && top.dataset.dynamicLightbox === '1') {
+      if (top.parentNode) top.parentNode.removeChild(top);
+      return true;
+    }
+
+    if (top.id && CLOSE_HANDLERS[top.id]) {
+      CLOSE_HANDLERS[top.id]();
+      return true;
+    }
+
+    const cancelBtn = top.querySelector('.cancel-btn, .photo-modal-close, [data-close-modal]');
+    if (cancelBtn instanceof HTMLElement) {
+      cancelBtn.click();
+      return true;
+    }
+
+    top.style.display = 'none';
     return true;
   }
 
-  const appContent = document.getElementById('appContent');
-  const backToMenuButton = document.getElementById('backToMenuButton');
-  if (appContent && appContent.style.display !== 'none' && backToMenuButton) {
-    backToMenuButton.click();
+  function navigateBackWithinApp() {
+    const appContentEl = document.getElementById('appContent');
+    if (!appContentEl || appContentEl.style.display === 'none' || appContentEl.hidden) {
+      return false;
+    }
+
+    if (selectedDay === 'Todas as vistorias') {
+      if (selectedOficinaForTodasVistorias) {
+        if (appNavStack.length > 0 && appNavStack[appNavStack.length - 1].oficina === null) {
+          appNavStack.pop();
+        }
+        selectedOficinaForTodasVistorias = null;
+        showOficinasInTodasVistorias = true;
+        render();
+        return true;
+      }
+      if (showOficinasInTodasVistorias) {
+        showOficinasInTodasVistorias = false;
+        render();
+        return true;
+      }
+    }
+
+    if (appNavStack.length > 0) {
+      const prev = appNavStack.pop();
+      selectedDay = prev.day;
+      showOficinasInTodasVistorias = Boolean(prev.showOficinas);
+      selectedOficinaForTodasVistorias = prev.oficina || null;
+      updateDayTabs();
+      render();
+      updatePageTitleHeader();
+      triggerSmoothReveal(appContentEl, 'smooth-tab-enter', 520);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
+    }
+
+    window.backToHomeMenu();
     return true;
   }
 
-  return false;
-};
+  window.onAndroidBackButtonPressed = function() {
+    if (closeTopmostModal()) return true;
+    if (navigateBackWithinApp()) return true;
+    return false;
+  };
+
+  let webExitAllowed = false;
+
+  function ensureExitConfirmModal() {
+    let modal = document.getElementById('webExitConfirmModal');
+    if (modal) return modal;
+
+    modal = document.createElement('div');
+    modal.id = 'webExitConfirmModal';
+    modal.className = 'photo-modal-overlay';
+    modal.style.cssText = 'display: none; z-index: 10090; background: rgba(15, 23, 42, 0.72);';
+    modal.innerHTML = `
+      <div class="photo-modal" style="max-width: 360px; padding: 22px; text-align: center; gap: 14px;">
+        <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a;">Sair do aplicativo?</h3>
+        <p style="margin: 0; font-size: 0.9rem; color: #475569; line-height: 1.45;">
+          Deseja realmente sair do Gestão de Vistorias?
+        </p>
+        <div class="photo-modal-actions" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px;">
+          <button type="button" id="webExitStayBtn" class="cancel-btn" style="margin: 0; width: 100%;">Ficar</button>
+          <button type="button" id="webExitLeaveBtn" class="save-btn" style="margin: 0; width: 100%; background: #dc2626; border-color: #dc2626;">Sair</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById('webExitStayBtn')?.addEventListener('click', () => closeWebExitConfirmModal(false));
+    document.getElementById('webExitLeaveBtn')?.addEventListener('click', () => {
+      webExitAllowed = true;
+      modal.style.display = 'none';
+      try {
+        window.history.back();
+        setTimeout(() => { try { window.close(); } catch (e) {} }, 120);
+      } catch (e) {}
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeWebExitConfirmModal(false);
+    });
+    return modal;
+  }
+
+  function closeWebExitConfirmModal(shouldLeave) {
+    const modal = document.getElementById('webExitConfirmModal');
+    if (modal) modal.style.display = 'none';
+    if (!shouldLeave && !window.AndroidInterface) {
+      ensureActiveHistoryState();
+    }
+  }
+
+  function ensureActiveHistoryState() {
+    if (window.AndroidInterface) return;
+    try {
+      if (!window.history.state || !window.history.state.__vgGuard) {
+        window.history.replaceState({ __vgGuard: 'root' }, '', window.location.href);
+        window.history.pushState({ __vgGuard: 'active' }, '', window.location.href);
+      } else if (window.history.state.__vgGuard === 'root') {
+        window.history.pushState({ __vgGuard: 'active' }, '', window.location.href);
+      }
+    } catch (e) {}
+  }
+
+  window._vistoriasEnsureWebHistory = ensureActiveHistoryState;
+
+  if (!window.AndroidInterface) {
+    ensureActiveHistoryState();
+    document.addEventListener('pointerdown', ensureActiveHistoryState, { passive: true });
+    window.addEventListener('popstate', () => {
+      if (webExitAllowed) return;
+
+      if (closeTopmostModal()) {
+        ensureActiveHistoryState();
+        return;
+      }
+
+      if (navigateBackWithinApp()) {
+        ensureActiveHistoryState();
+        return;
+      }
+
+      const exitModal = ensureExitConfirmModal();
+      exitModal.style.display = 'flex';
+    });
+  }
+})();
 
 
 window.gerarPastaNova = function() {

@@ -1,7 +1,7 @@
 {
-  "version": "2.56.4",
-  "versionCode": 2564,
-  "updatedAt": "2026-12-11T18:25:00.000Z",
-  "buildDate": "2026-12-11T18:25:00.000Z",
-  "changelog": "Renomeia botao Outra para Marca no campo Radio / Marca e adiciona sugestoes compactas das marcas de radio mais usadas. v2.56.4."
+  "version": "2.57.0",
+  "versionCode": 2570,
+  "updatedAt": "2026-12-12T15:15:00.000Z",
+  "buildDate": "2026-12-12T15:15:00.000Z",
+  "changelog": "Bloqueia rolagem do fundo enquanto modais estiverem abertos e corrige botao voltar nativo para modais, abas e confirmacao de saida. v2.57.0."
 }

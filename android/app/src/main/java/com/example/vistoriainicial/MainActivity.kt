@@ -484,7 +484,10 @@ class MainActivity : ComponentActivity() {
                 webView.evaluateJavascript("if (typeof window.onAndroidBackButtonPressed === 'function') { window.onAndroidBackButtonPressed(); } else { 'fallback'; }") { result ->
                     if (result == null || result == "\"fallback\"" || result == "false" || result.contains("false")) {
                         runOnUiThread {
-                            if (webView.canGoBack()) {
+                            val bfList = webView.copyBackForwardList()
+                            val prevItem = if (bfList.currentIndex > 0) bfList.getItemAtIndex(bfList.currentIndex - 1) else null
+                            val prevUrl = prevItem?.url ?: ""
+                            if (webView.canGoBack() && prevUrl.isNotEmpty() && !prevUrl.contains("index.html")) {
                                 webView.goBack()
                             } else {
                                 android.app.AlertDialog.Builder(this@MainActivity)
@@ -504,7 +507,7 @@ class MainActivity : ComponentActivity() {
         })
 
         // Carregar sistema online (Cloudflare) com fallback automático para assets locais se offline
-        webView.loadUrl("https://inicialsistema.pages.dev/index.html?v=2420")
+        webView.loadUrl("https://inicialsistema.pages.dev/index.html?v=2570")
 
         // Request Permissions
         checkPermissions()

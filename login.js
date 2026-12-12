@@ -138,7 +138,7 @@ loginForm.addEventListener('submit', (event) => {
   const users = getRegisteredUsers();
   if (users[username] && users[username] === password) {
     localStorage.setItem('authenticated', 'true');
-    window.location.href = 'dashboard.html?v=212&_t=' + Date.now();
+    window.location.replace('dashboard.html?v=2570&_t=' + Date.now());
     return;
   }
 
@@ -147,7 +147,7 @@ loginForm.addEventListener('submit', (event) => {
 });
 
 if (localStorage.getItem('authenticated') === 'true') {
-  window.location.href = 'dashboard.html?v=212&_t=' + Date.now();
+  window.location.replace('dashboard.html?v=2570&_t=' + Date.now());
 }
 
 if ('serviceWorker' in navigator && !window.AndroidInterface) {
@@ -367,3 +367,37 @@ if (submitPasteBackupLoginBtn) {
     }
   });
 }
+
+(function initLoginModalScrollAndBack() {
+  const getVisibleModals = () =>
+    Array.from(document.querySelectorAll('.photo-modal-overlay')).filter((el) => {
+      if (el.hidden) return false;
+      const cs = window.getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden';
+    });
+
+  const syncLock = () => {
+    const hasModal = getVisibleModals().length > 0;
+    document.documentElement.classList.toggle('modal-scroll-locked', hasModal);
+    document.body.classList.toggle('modal-scroll-locked', hasModal);
+  };
+
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(syncLock).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class', 'hidden']
+    });
+  }
+  syncLock();
+
+  window.onAndroidBackButtonPressed = function() {
+    const modal = document.getElementById('backupPasteImportLoginModal');
+    if (modal && window.getComputedStyle(modal).display !== 'none') {
+      closePasteImportLoginModal();
+      return true;
+    }
+    return false;
+  };
+})();
