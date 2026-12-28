@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.1';
+let CURRENT_APP_VERSION = 'v2.58.2';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -16060,7 +16060,7 @@ function renderValorKmRodadoPreview() {
   const hasIdaAddr = Boolean((valorKmState.idaSaida || '').trim() || (valorKmState.idaChegada || '').trim());
   const hasVoltaAddr = Boolean((valorKmState.voltaSaida || '').trim() || (valorKmState.voltaChegada || '').trim()) && (kmVolta > 0 || !valorKmState.mirrorVolta || hasIdaAddr);
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
 
   let html = `<div class="valor-km-preview-title">Resumo KM Rodado</div>`;
   if (companyName || refText) {
@@ -16123,7 +16123,7 @@ function renderValorKmCombustivelPreview() {
 
   const { totalKm, kmPerLiter, pricePerLiter, liters, totalCost } = getValorKmFuelTotals();
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
 
   let html = `<div class="valor-km-preview-title">Resumo Combustível</div>`;
   if (companyName || refText) {
@@ -16220,11 +16220,42 @@ function switchValorKmSubTab(subTab, shouldSave = true) {
 }
 window.switchValorKmSubTab = switchValorKmSubTab;
 
+function formatValorKmPlateInput(rawValue, prevValue = '') {
+  const raw = String(rawValue || '').toUpperCase();
+  const prev = String(prevValue || '').toUpperCase();
+  const clean = raw.replace(/[^A-Z0-9]/g, '').slice(0, 7);
+  if (clean.length > 3) {
+    return `${clean.slice(0, 3)}-${clean.slice(3)}`;
+  }
+  if (clean.length === 3) {
+    if (raw.length < prev.length && prev.endsWith('-')) {
+      return clean;
+    }
+    if (raw.endsWith('-') || raw.length > prev.length) {
+      return `${clean}-`;
+    }
+  }
+  return clean;
+}
+
+function getValorKmFormattedPlateLabel() {
+  const clean = String(valorKmState.reference || '').trim().replace(/-$/, '');
+  return clean ? `Placa: ${clean}` : '';
+}
+
 function onValorKmMetaChanged() {
   const compSelect = document.getElementById('vkCompanySelect');
   const refInput = document.getElementById('vkReferenceInput');
   valorKmState.companyId = compSelect ? compSelect.value : '';
-  valorKmState.reference = refInput ? refInput.value : '';
+  if (refInput) {
+    const formattedPlate = formatValorKmPlateInput(refInput.value, valorKmState.reference);
+    if (refInput.value !== formattedPlate) {
+      refInput.value = formattedPlate;
+    }
+    valorKmState.reference = formattedPlate;
+  } else {
+    valorKmState.reference = '';
+  }
   saveValorKmState();
   renderValorKmRodadoPreview();
   renderValorKmCombustivelPreview();
@@ -16759,7 +16790,7 @@ function shareValorKmRodadoPdf() {
 
   recordValorKmRecentAddresses();
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
   const { doc, startY, pageWidth } = createValorKmPdfDoc({
     title: 'RELATÓRIO DE VALOR KM RODADO',
     companyName,
@@ -16847,7 +16878,7 @@ function shareValorKmRodadoImage() {
 
   recordValorKmRecentAddresses();
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
 
   const addrEntries = [];
   if (valorKmState.idaSaida.trim()) addrEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
@@ -16890,7 +16921,7 @@ function shareValorKmCombustivelPdf() {
   }
 
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
   const { doc, startY } = createValorKmPdfDoc({
     title: 'RELATÓRIO DE VALOR COMBUSTÍVEL',
     companyName,
@@ -16939,7 +16970,7 @@ function shareValorKmCombustivelImage() {
   }
 
   const companyName = getSelectedValorKmCompanyName();
-  const refText = (valorKmState.reference || '').trim();
+  const refText = getValorKmFormattedPlateLabel();
 
   const optionRows = [
     { left: 'Total KM', right: `${formatValorKmDistance(totalKm)} km`, color: '#1e293b' },

@@ -1,7 +1,7 @@
 {
-  "version": "2.58.1",
-  "versionCode": 2581,
-  "updatedAt": "2026-12-28T20:55:00.000Z",
-  "buildDate": "2026-12-28T20:55:00.000Z",
-  "changelog": "Adiciona calculo automatico de opcoes de trajeto em KM a partir dos enderecos (Ida e Volta) e atalho para abrir a rota no Google Maps. v2.58.1."
+  "version": "2.58.2",
+  "versionCode": 2582,
+  "updatedAt": "2026-12-28T21:05:00.000Z",
+  "buildDate": "2026-12-28T21:05:00.000Z",
+  "changelog": "Renomeia campo para Placa com hifen automatico apos 3 letras e remove placeholders de exemplo dos campos de endereco na aba Valor KM. v2.58.2."
 }
