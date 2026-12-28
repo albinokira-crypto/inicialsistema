@@ -11,6 +11,7 @@
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.waze" />
         <package android:name="com.sec.android.app.myfiles" />
         <intent>
             <action android:name="samsung.myfiles.intent.action.LAUNCH_MY_FILES" />
