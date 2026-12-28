@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.7';
+let CURRENT_APP_VERSION = 'v2.58.8';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -16032,6 +16032,27 @@ function updateValorKmTotalBanner() {
   }
 }
 
+function getValorKmTripAddressSections(kmVolta) {
+  const sections = [];
+  const idaEntries = [];
+  if (valorKmState.idaSaida.trim()) idaEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
+  if (valorKmState.idaChegada.trim()) idaEntries.push({ label: 'Chegada', value: valorKmState.idaChegada.trim() });
+  if (idaEntries.length > 0) {
+    sections.push({ heading: 'IDA', isReturn: false, entries: idaEntries });
+  }
+
+  if (kmVolta > 0 || !valorKmState.mirrorVolta) {
+    const voltaEntries = [];
+    if (valorKmState.voltaSaida.trim()) voltaEntries.push({ label: 'Saída', value: valorKmState.voltaSaida.trim() });
+    if (valorKmState.voltaChegada.trim()) voltaEntries.push({ label: 'Chegada', value: valorKmState.voltaChegada.trim() });
+    if (voltaEntries.length > 0 && (kmVolta > 0 || (!valorKmState.mirrorVolta && !String(valorKmState.kmVolta || '').trim()))) {
+      sections.push({ heading: 'VOLTA', isReturn: true, entries: voltaEntries });
+    }
+  }
+
+  return sections;
+}
+
 function renderValorKmRodadoPreview() {
   updateValorKmTotalBanner();
   updateValorKmRateLinePreviews();
@@ -16040,8 +16061,7 @@ function renderValorKmRodadoPreview() {
   if (!box) return;
 
   const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
-  const hasIdaAddr = Boolean((valorKmState.idaSaida || '').trim() || (valorKmState.idaChegada || '').trim());
-  const hasVoltaAddr = Boolean((valorKmState.voltaSaida || '').trim() || (valorKmState.voltaChegada || '').trim()) && (kmVolta > 0 || !valorKmState.mirrorVolta || hasIdaAddr);
+  const addressSections = getValorKmTripAddressSections(kmVolta);
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
@@ -16051,22 +16071,18 @@ function renderValorKmRodadoPreview() {
     html += `<div style="font-size: 0.80rem; color: #334155; margin-bottom: 8px; line-height: 1.45;">${metaLines.map((m) => `<div><b>${escapeHtml(m.label)}:</b> ${escapeHtml(m.value)}</div>`).join('')}</div>`;
   }
 
-  if (hasIdaAddr || hasVoltaAddr) {
-    html += `<div style="font-weight: 800; color: #0f172a; margin-bottom: 6px;">Endereço</div>`;
-    if (valorKmState.idaSaida.trim()) {
-      html += `<div style="margin-bottom: 4px;"><b>Saída:</b> ${escapeHtml(valorKmState.idaSaida.trim())}</div>`;
-    }
-    if (valorKmState.idaChegada.trim()) {
-      html += `<div style="margin-bottom: 6px;"><b>Chegada:</b> ${escapeHtml(valorKmState.idaChegada.trim())}</div>`;
-    }
-    if (hasVoltaAddr && (valorKmState.voltaSaida.trim() || valorKmState.voltaChegada.trim()) && kmVolta > 0) {
-      if (valorKmState.voltaSaida.trim()) {
-        html += `<div style="margin-bottom: 4px;"><b>Saída (Volta):</b> ${escapeHtml(valorKmState.voltaSaida.trim())}</div>`;
-      }
-      if (valorKmState.voltaChegada.trim()) {
-        html += `<div style="margin-bottom: 6px;"><b>Chegada (Volta):</b> ${escapeHtml(valorKmState.voltaChegada.trim())}</div>`;
-      }
-    }
+  if (addressSections.length > 0) {
+    addressSections.forEach((sec) => {
+      const bg = sec.isReturn ? '#f0fdf4' : '#eff6ff';
+      const border = sec.isReturn ? '#bbf7d0' : '#bfdbfe';
+      const headColor = sec.isReturn ? '#166534' : '#1e40af';
+      html += `
+        <div style="background: ${bg}; border: 1.5px solid ${border}; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px;">
+          <div style="font-size: 0.74rem; font-weight: 800; color: ${headColor}; text-transform: uppercase; margin-bottom: 4px;">${escapeHtml(sec.heading)}</div>
+          ${sec.entries.map((e) => `<div style="font-size: 0.82rem; color: #1e293b; margin-bottom: 2px;"><b>${escapeHtml(e.label)}:</b> ${escapeHtml(e.value)}</div>`).join('')}
+        </div>
+      `;
+    });
   }
 
   if (kmIda > 0) html += `<div><b>${formatValorKmDistance(kmIda)} km</b> ida</div>`;
@@ -16614,7 +16630,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
         linesOut.push({ line, isFirstOfEntry: lIdx === 0, labelText });
       });
     });
-    return { heading: sec.heading, linesOut };
+    return { heading: sec.heading, isReturn: Boolean(sec.isReturn), linesOut };
   });
 
   const metaLines = getValorKmMetaLines(companyName, referenceText);
@@ -16711,9 +16727,12 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
   preparedSections.forEach((sec) => {
     if (!sec.linesOut.length) return;
     const blockH = 48 + sec.linesOut.length * 36 + 16;
-    drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, '#f8fafc', '#e2e8f0');
+    const boxFill = sec.isReturn ? '#f0fdf4' : '#eff6ff';
+    const boxStroke = sec.isReturn ? '#bbf7d0' : '#bfdbfe';
+    const headColor = sec.isReturn ? '#166534' : '#1e40af';
+    drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, boxFill, boxStroke);
 
-    ctx.fillStyle = '#1e40af';
+    ctx.fillStyle = headColor;
     ctx.font = 'bold 24px sans-serif';
     ctx.fillText(sec.heading, padX + cardPadX + 20, y + 26);
 
@@ -16811,34 +16830,51 @@ function shareValorKmRodadoPdf() {
   let y = startY;
   const maxTextW = pageWidth - 36;
 
-  const addressEntries = [];
-  if (valorKmState.idaSaida.trim()) addressEntries.push({ label: 'Saída (Ida)', value: valorKmState.idaSaida.trim() });
-  if (valorKmState.idaChegada.trim()) addressEntries.push({ label: 'Chegada (Ida)', value: valorKmState.idaChegada.trim() });
-  if (kmVolta > 0 || !valorKmState.mirrorVolta) {
-    if (valorKmState.voltaSaida.trim()) addressEntries.push({ label: 'Saída (Volta)', value: valorKmState.voltaSaida.trim() });
-    if (valorKmState.voltaChegada.trim()) addressEntries.push({ label: 'Chegada (Volta)', value: valorKmState.voltaChegada.trim() });
-  }
+  const addressSections = getValorKmTripAddressSections(kmVolta);
+  if (addressSections.length > 0) {
+    addressSections.forEach((sec) => {
+      const wrappedEntries = sec.entries.map((entry) =>
+        doc.splitTextToSize(`${entry.label}: ${entry.value}`, maxTextW)
+      );
+      const totalLines = wrappedEntries.reduce((sum, lines) => sum + lines.length, 0);
+      const boxH = 10 + totalLines * 5.2 + Math.max(0, wrappedEntries.length - 1) * 2 + 2;
 
-  if (addressEntries.length > 0) {
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(30, 64, 175);
-    doc.text('ENDEREÇO', 14, y);
-    y += 6;
-
-    doc.setFontSize(10);
-    addressEntries.forEach((entry) => {
-      const wrapped = doc.splitTextToSize(`${entry.label}: ${entry.value}`, maxTextW);
-      if (y + wrapped.length * 5.2 > 272) {
+      if (y + boxH > 272) {
         doc.addPage();
         y = 18;
       }
+
+      if (sec.isReturn) {
+        doc.setFillColor(240, 253, 244);
+        doc.setDrawColor(187, 247, 208);
+      } else {
+        doc.setFillColor(239, 246, 255);
+        doc.setDrawColor(191, 219, 254);
+      }
+      doc.roundedRect(14, y, pageWidth - 28, boxH, 3, 3, 'FD');
+
+      let lineY = y + 6.5;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      if (sec.isReturn) {
+        doc.setTextColor(22, 101, 52);
+      } else {
+        doc.setTextColor(30, 64, 175);
+      }
+      doc.text(sec.heading, 18, lineY);
+      lineY += 5.5;
+
       doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.8);
       doc.setTextColor(30, 41, 59);
-      doc.text(wrapped, 14, y);
-      y += wrapped.length * 5.2 + 2;
+      wrappedEntries.forEach((wrapped, wIdx) => {
+        doc.text(wrapped, 18, lineY);
+        lineY += wrapped.length * 5.2 + (wIdx < wrappedEntries.length - 1 ? 2 : 0);
+      });
+
+      y += boxH + 4;
     });
-    y += 4;
+    y += 1;
   }
 
   doc.setFillColor(239, 246, 255);
@@ -16891,13 +16927,7 @@ function shareValorKmRodadoImage() {
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
-  const addrEntries = [];
-  if (valorKmState.idaSaida.trim()) addrEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
-  if (valorKmState.idaChegada.trim()) addrEntries.push({ label: 'Chegada', value: valorKmState.idaChegada.trim() });
-  if (kmVolta > 0 || !valorKmState.mirrorVolta) {
-    if (valorKmState.voltaSaida.trim()) addrEntries.push({ label: 'Saída (Volta)', value: valorKmState.voltaSaida.trim() });
-    if (valorKmState.voltaChegada.trim()) addrEntries.push({ label: 'Chegada (Volta)', value: valorKmState.voltaChegada.trim() });
-  }
+  const addressSections = getValorKmTripAddressSections(kmVolta);
 
   const infoLines = [];
   if (kmIda > 0) infoLines.push({ left: `${formatValorKmDistance(kmIda)} km ida`, bold: false });
@@ -16914,7 +16944,7 @@ function shareValorKmRodadoImage() {
     title: 'VALOR KM RODADO',
     companyName,
     referenceText: refText,
-    sections: addrEntries.length ? [{ heading: 'ENDEREÇO', entries: addrEntries }] : [],
+    sections: addressSections,
     infoLines,
     optionRows
   });

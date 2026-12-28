@@ -1,7 +1,7 @@
 {
-  "version": "2.58.7",
-  "versionCode": 2587,
-  "updatedAt": "2026-12-28T21:45:00.000Z",
-  "buildDate": "2026-12-28T21:45:00.000Z",
-  "changelog": "Separa Empresa e Placa em linhas distintas nos relatorios de Valor KM (previa, PDF e Imagem). v2.58.7."
+  "version": "2.58.8",
+  "versionCode": 2588,
+  "updatedAt": "2026-12-28T21:50:00.000Z",
+  "buildDate": "2026-12-28T21:50:00.000Z",
+  "changelog": "Organiza enderecos de Ida e Volta em retangulos separados nos relatorios de Valor KM Rodado (previa, PDF e Imagem). v2.58.8."
 }
