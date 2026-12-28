@@ -1,7 +1,7 @@
 {
-  "version": "2.58.5",
-  "versionCode": 2585,
-  "updatedAt": "2026-12-28T21:35:00.000Z",
-  "buildDate": "2026-12-28T21:35:00.000Z",
-  "changelog": "Remove pesquisa automatica de enderecos, calculo automatico de rotas e botao Maps na aba Valor KM, e adiciona botao Abrir Ida no Waze. v2.58.5."
+  "version": "2.58.6",
+  "versionCode": 2586,
+  "updatedAt": "2026-12-28T21:37:00.000Z",
+  "buildDate": "2026-12-28T21:37:00.000Z",
+  "changelog": "Corrige URL do botao Abrir Ida no Waze e remove pesquisa/rotas automaticas e botao Maps na aba Valor KM. v2.58.6."
 }

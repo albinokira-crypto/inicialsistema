@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.5';
+let CURRENT_APP_VERSION = 'v2.58.6';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -16980,7 +16980,7 @@ function openValorKmInWaze() {
   }
 
   recordValorKmRecentAddresses();
-  const wazeUrl = https://waze.com/ul?q=&navigate=yes;
+  const wazeUrl = 'https://waze.com/ul?q=' + encodeURIComponent(destino) + '&navigate=yes';
   if (window.AndroidInterface && typeof window.AndroidInterface.openExternalUrl === 'function') {
     window.AndroidInterface.openExternalUrl(wazeUrl);
   } else {
