@@ -2055,7 +2055,7 @@ class AndroidInterface(private val activity: ComponentActivity) {
         mainAct.runOnUiThread {
             mainAct.webView.clearCache(true)
             android.widget.Toast.makeText(mainAct, "Cache limpo! Recarregando sistema...", android.widget.Toast.LENGTH_SHORT).show()
-            mainAct.webView.loadUrl("https://inicialsistema.pages.dev/dashboard.html?v=2420&_t=" + System.currentTimeMillis())
+            mainAct.webView.loadUrl("https://inicialsistema.pages.dev/dashboard.html?_t=" + System.currentTimeMillis())
         }
     }
 

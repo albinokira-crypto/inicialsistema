@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.8';
+let CURRENT_APP_VERSION = 'v2.58.9';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -229,7 +229,6 @@ async function checkForSystemUpdates(showFeedback = false) {
 
     if (data && data.version) {
       const serverVer = data.version.startsWith('v') ? data.version : 'v' + data.version;
-      CURRENT_APP_VERSION = serverVer;
       const isNewer = parseVersionNum(serverVer) > parseVersionNum(activeVersion);
 
       if (isNewer) {
@@ -16038,7 +16037,7 @@ function getValorKmTripAddressSections(kmVolta) {
   if (valorKmState.idaSaida.trim()) idaEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
   if (valorKmState.idaChegada.trim()) idaEntries.push({ label: 'Chegada', value: valorKmState.idaChegada.trim() });
   if (idaEntries.length > 0) {
-    sections.push({ heading: 'IDA', isReturn: false, entries: idaEntries });
+    sections.push({ heading: 'Ida', isReturn: false, entries: idaEntries });
   }
 
   if (kmVolta > 0 || !valorKmState.mirrorVolta) {
@@ -16046,7 +16045,7 @@ function getValorKmTripAddressSections(kmVolta) {
     if (valorKmState.voltaSaida.trim()) voltaEntries.push({ label: 'Saída', value: valorKmState.voltaSaida.trim() });
     if (valorKmState.voltaChegada.trim()) voltaEntries.push({ label: 'Chegada', value: valorKmState.voltaChegada.trim() });
     if (voltaEntries.length > 0 && (kmVolta > 0 || (!valorKmState.mirrorVolta && !String(valorKmState.kmVolta || '').trim()))) {
-      sections.push({ heading: 'VOLTA', isReturn: true, entries: voltaEntries });
+      sections.push({ heading: 'Volta', isReturn: true, entries: voltaEntries });
     }
   }
 
@@ -16074,12 +16073,12 @@ function renderValorKmRodadoPreview() {
   if (addressSections.length > 0) {
     addressSections.forEach((sec) => {
       const bg = sec.isReturn ? '#f0fdf4' : '#eff6ff';
-      const border = sec.isReturn ? '#bbf7d0' : '#bfdbfe';
+      const border = sec.isReturn ? '#4ade80' : '#60a5fa';
       const headColor = sec.isReturn ? '#166534' : '#1e40af';
       html += `
-        <div style="background: ${bg}; border: 1.5px solid ${border}; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px;">
-          <div style="font-size: 0.74rem; font-weight: 800; color: ${headColor}; text-transform: uppercase; margin-bottom: 4px;">${escapeHtml(sec.heading)}</div>
-          ${sec.entries.map((e) => `<div style="font-size: 0.82rem; color: #1e293b; margin-bottom: 2px;"><b>${escapeHtml(e.label)}:</b> ${escapeHtml(e.value)}</div>`).join('')}
+        <div style="background: ${bg}; border: 1.5px solid ${border}; border-radius: 10px; padding: 9px 11px; margin-bottom: 12px;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: ${headColor}; margin-bottom: 5px;">${escapeHtml(sec.heading)}</div>
+          ${sec.entries.map((e) => `<div style="font-size: 0.82rem; color: #1e293b; margin-bottom: 3px;"><b>${escapeHtml(e.label)}:</b> ${escapeHtml(e.value)}</div>`).join('')}
         </div>
       `;
     });
@@ -16638,7 +16637,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
   if (metaLines.length > 0) totalHeight += 24 + metaLines.length * 34 + 22;
   preparedSections.forEach((sec) => {
     if (!sec.linesOut.length) return;
-    totalHeight += 54 + sec.linesOut.length * 36 + 24;
+    totalHeight += 54 + sec.linesOut.length * 36 + 34;
   });
   if (infoLines.length > 0) {
     totalHeight += 36 + infoLines.length * 40 + 26;
@@ -16659,7 +16658,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
   ctx.fillStyle = '#f1f5f9';
   ctx.fillRect(0, 0, width, totalHeight);
 
-  const drawRoundRect = (x, y, w, h, r, fill, stroke = null) => {
+  const drawRoundRect = (x, y, w, h, r, fill, stroke = null, lineWidth = 2) => {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -16673,7 +16672,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
     }
     if (stroke) {
       ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = lineWidth;
       ctx.stroke();
     }
   };
@@ -16728,12 +16727,12 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
     if (!sec.linesOut.length) return;
     const blockH = 48 + sec.linesOut.length * 36 + 16;
     const boxFill = sec.isReturn ? '#f0fdf4' : '#eff6ff';
-    const boxStroke = sec.isReturn ? '#bbf7d0' : '#bfdbfe';
+    const boxStroke = sec.isReturn ? '#4ade80' : '#60a5fa';
     const headColor = sec.isReturn ? '#166534' : '#1e40af';
-    drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, boxFill, boxStroke);
+    drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, boxFill, boxStroke, 3);
 
     ctx.fillStyle = headColor;
-    ctx.font = 'bold 24px sans-serif';
+    ctx.font = 'bold 26px sans-serif';
     ctx.fillText(sec.heading, padX + cardPadX + 20, y + 26);
 
     let lineY = y + 66;
@@ -16753,7 +16752,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
       }
       lineY += 36;
     });
-    y += blockH + 22;
+    y += blockH + 34;
   });
 
   if (infoLines.length > 0) {
@@ -16844,18 +16843,19 @@ function shareValorKmRodadoPdf() {
         y = 18;
       }
 
+      doc.setLineWidth(0.5);
       if (sec.isReturn) {
         doc.setFillColor(240, 253, 244);
-        doc.setDrawColor(187, 247, 208);
+        doc.setDrawColor(74, 222, 128);
       } else {
         doc.setFillColor(239, 246, 255);
-        doc.setDrawColor(191, 219, 254);
+        doc.setDrawColor(96, 165, 250);
       }
       doc.roundedRect(14, y, pageWidth - 28, boxH, 3, 3, 'FD');
 
       let lineY = y + 6.5;
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(10);
+      doc.setFontSize(10.5);
       if (sec.isReturn) {
         doc.setTextColor(22, 101, 52);
       } else {
@@ -16872,7 +16872,7 @@ function shareValorKmRodadoPdf() {
         lineY += wrapped.length * 5.2 + (wIdx < wrappedEntries.length - 1 ? 2 : 0);
       });
 
-      y += boxH + 4;
+      y += boxH + 7;
     });
     y += 1;
   }

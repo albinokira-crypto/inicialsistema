@@ -1,7 +1,7 @@
 {
-  "version": "2.58.8",
-  "versionCode": 2588,
-  "updatedAt": "2026-12-28T21:50:00.000Z",
-  "buildDate": "2026-12-28T21:50:00.000Z",
-  "changelog": "Organiza enderecos de Ida e Volta em retangulos separados nos relatorios de Valor KM Rodado (previa, PDF e Imagem). v2.58.8."
+  "version": "2.58.9",
+  "versionCode": 2589,
+  "updatedAt": "2026-12-28T21:58:00.000Z",
+  "buildDate": "2026-12-28T21:58:00.000Z",
+  "changelog": "Corrige exibicao da versao real em uso durante atualizacao OTA e reforca separacao visual dos retangulos Ida e Volta em Valor KM. v2.58.9."
 }
