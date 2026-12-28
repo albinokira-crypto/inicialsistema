@@ -19,7 +19,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="styles.css?v=2570" />
+  <link rel="stylesheet" href="styles.css?v=2580" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -50,10 +50,17 @@
     <section class="card menu-card" id="welcomeScreen">
       <h2>Selecione uma opção</h2>
       <div class="menu-grid">
-        <button class="menu-btn" type="button" data-day="Vistorias" onclick="openMenuSection('Vistorias')"
-          style="background: #2563eb; color: white; font-weight: 800;">Vistorias</button>
-        <button class="menu-btn special-btn-supervisao" type="button" data-day="Supervisão"
-          onclick="openMenuSection('Supervisão')">Supervisão</button>
+        <div
+          style="grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; width: 100%; margin: 0; padding: 0;">
+          <button class="menu-btn" type="button" data-day="Vistorias" onclick="openMenuSection('Vistorias')"
+            style="margin: 0; width: 100%; box-sizing: border-box; background: #2563eb; color: white; font-weight: 800; font-size: clamp(0.68rem, 2.8vw, 0.85rem) !important; padding: 12px 2px !important;">Vistorias</button>
+          <button class="menu-btn special-btn-supervisao" type="button" data-day="Supervisão"
+            onclick="openMenuSection('Supervisão')"
+            style="margin: 0; width: 100%; box-sizing: border-box; font-size: clamp(0.68rem, 2.8vw, 0.85rem) !important; padding: 12px 2px !important;">Supervisão</button>
+          <button class="menu-btn special-btn-valorkm" type="button" data-day="Valor KM"
+            onclick="openMenuSection('Valor KM')"
+            style="margin: 0; width: 100%; box-sizing: border-box; font-size: clamp(0.68rem, 2.8vw, 0.85rem) !important; padding: 12px 2px !important;">Valor KM</button>
+        </div>
         <div
           style="grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; width: 100%; margin: 0; padding: 0;">
           <button class="menu-btn special-btn-seguradora" type="button" data-day="Seguradoras"
@@ -574,6 +581,206 @@
           </table>
         </div>
       </section>
+
+      <section class="card" id="valorKmCard" hidden
+        style="width: 100%; max-width: 100%; box-sizing: border-box;">
+        <div class="valor-km-subtabs" role="tablist" aria-label="Opções de Valor KM">
+          <button type="button" id="vkSubTabRodado" class="valor-km-subtab-btn active"
+            onclick="switchValorKmSubTab('km-rodado')">
+            🛣️ Valor KM Rodado
+          </button>
+          <button type="button" id="vkSubTabCombustivel" class="valor-km-subtab-btn"
+            onclick="switchValorKmSubTab('combustivel')">
+            ⛽ Valor Combustível
+          </button>
+        </div>
+
+        <!-- Identificação opcional para compartilhamento com a empresa -->
+        <div class="valor-km-meta-grid">
+          <label class="valor-km-field-label">
+            <span>Empresa (opcional)</span>
+            <select id="vkCompanySelect" onchange="onValorKmMetaChanged()"></select>
+          </label>
+          <label class="valor-km-field-label">
+            <span>Referência / Placa (opcional)</span>
+            <input type="text" id="vkReferenceInput" placeholder="Ex: Placa, Oficina ou OS..."
+              oninput="onValorKmMetaChanged()" />
+          </label>
+        </div>
+
+        <!-- SUB-ABA 1: VALOR KM RODADO -->
+        <div id="vkPanelRodado">
+          <div class="valor-km-section-box">
+            <div class="valor-km-section-header">
+              <span class="valor-km-section-title">📍 Endereços</span>
+              <div class="valor-km-quick-pills">
+                <button type="button" id="vkUseBaseBtn" class="valor-km-pill-btn" onclick="applyValorKmBaseAddress()"
+                  title="Preencher Saída da Ida com o endereço base salvo">
+                  🏠 Usar Base
+                </button>
+                <button type="button" id="vkSaveBaseBtn" class="valor-km-pill-btn" onclick="saveValorKmBaseAddress()"
+                  title="Salvar endereço de Saída da Ida como base fixa">
+                  💾 Salvar Base
+                </button>
+                <button type="button" id="vkMirrorVoltaBtn" class="valor-km-pill-btn is-active"
+                  onclick="toggleValorKmMirrorVolta()" title="Espelhar volta automaticamente a partir da ida">
+                  🔁 Espelhar Volta
+                </button>
+              </div>
+            </div>
+
+            <div class="valor-km-trip-group">
+              <div class="valor-km-trip-badge">Ida</div>
+              <label class="valor-km-field-label">
+                <span>Saída</span>
+                <div class="compact-suggest-scope">
+                  <input type="text" id="vkIdaSaida" data-suggest-type="vkAddress" autocomplete="off"
+                    onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)"
+                    oninput="onCompactSuggestionInputChanged(this); onValorKmAddressOrKmInput('idaSaida', this.value)"
+                    onkeydown="onCompactSuggestionKeydown(event, this)"
+                    placeholder="Ex: Rua Servidão 3 - 148 fundos - Capela - Santo Aleixo - Magé" />
+                  <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+                </div>
+              </label>
+              <label class="valor-km-field-label">
+                <span>Chegada</span>
+                <div class="compact-suggest-scope">
+                  <input type="text" id="vkIdaChegada" data-suggest-type="vkAddress" autocomplete="off"
+                    onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)"
+                    oninput="onCompactSuggestionInputChanged(this); onValorKmAddressOrKmInput('idaChegada', this.value)"
+                    onkeydown="onCompactSuggestionKeydown(event, this)"
+                    placeholder="Ex: Rua cinco - 59 - Grecco, Vassouras - RJ, 27700-000" />
+                  <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+                </div>
+              </label>
+            </div>
+
+            <div class="valor-km-trip-group" style="margin-top: 10px;">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <div class="valor-km-trip-badge is-return">Volta</div>
+                <button type="button" class="valor-km-link-btn" onclick="clearValorKmVoltaOnly()">
+                  Só ida (limpar volta)
+                </button>
+              </div>
+              <label class="valor-km-field-label">
+                <span>Saída</span>
+                <div class="compact-suggest-scope">
+                  <input type="text" id="vkVoltaSaida" data-suggest-type="vkAddress" autocomplete="off"
+                    onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)"
+                    oninput="onCompactSuggestionInputChanged(this); onValorKmAddressOrKmInput('voltaSaida', this.value)"
+                    onkeydown="onCompactSuggestionKeydown(event, this)"
+                    placeholder="Endereço de saída da volta" />
+                  <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+                </div>
+              </label>
+              <label class="valor-km-field-label">
+                <span>Chegada</span>
+                <div class="compact-suggest-scope">
+                  <input type="text" id="vkVoltaChegada" data-suggest-type="vkAddress" autocomplete="off"
+                    onfocus="onCompactSuggestionFocus(this)" onclick="onCompactSuggestionFocus(this)"
+                    oninput="onCompactSuggestionInputChanged(this); onValorKmAddressOrKmInput('voltaChegada', this.value)"
+                    onkeydown="onCompactSuggestionKeydown(event, this)"
+                    placeholder="Endereço de chegada da volta" />
+                  <div class="compact-suggestions-dropdown" onmousedown="event.preventDefault()" style="display: none;"></div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="valor-km-section-box">
+            <div class="valor-km-section-header">
+              <span class="valor-km-section-title">📏 Quilometragem (KM)</span>
+              <button type="button" class="valor-km-pill-btn" onclick="resetValorKmTrip()"
+                title="Limpar trajeto atual e resetar opções de valor">
+                🧹 Nova Rota
+              </button>
+            </div>
+            <div class="valor-km-two-cols">
+              <label class="valor-km-field-label">
+                <span>KM Ida</span>
+                <input type="text" inputmode="decimal" id="vkKmIda" placeholder="Ex: 160"
+                  oninput="onValorKmAddressOrKmInput('kmIda', this.value)" />
+              </label>
+              <label class="valor-km-field-label">
+                <span>KM Volta</span>
+                <input type="text" inputmode="decimal" id="vkKmVolta" placeholder="Ex: 160"
+                  oninput="onValorKmAddressOrKmInput('kmVolta', this.value)" />
+              </label>
+            </div>
+            <div id="vkTotalKmBanner" class="valor-km-total-banner">
+              Total: <strong>0 km</strong>
+            </div>
+          </div>
+
+          <div class="valor-km-section-box">
+            <div class="valor-km-section-header">
+              <div>
+                <span class="valor-km-section-title">💲 Opções de Valor por KM</span>
+                <div style="font-size: 0.72rem; color: #64748b; margin-top: 2px;">
+                  Cada novo campo soma +0,10 ao último valor preenchido
+                </div>
+              </div>
+            </div>
+            <div id="vkRatesList" class="valor-km-rates-list"></div>
+            <button type="button" id="vkAddRateBtn" class="valor-km-add-btn" onclick="addValorKmRate()">
+              + Adicionar outro valor
+            </button>
+          </div>
+
+          <div id="vkRodadoPreviewBox" class="valor-km-preview-box"></div>
+
+          <div class="valor-km-share-grid">
+            <button type="button" class="primary-btn valor-km-share-pdf-btn" onclick="shareValorKmRodadoPdf()">
+              📄 Compartilhar PDF
+            </button>
+            <button type="button" class="primary-btn valor-km-share-img-btn" onclick="shareValorKmRodadoImage()">
+              🖼️ Compartilhar Imagem
+            </button>
+          </div>
+        </div>
+
+        <!-- SUB-ABA 2: VALOR COMBUSTÍVEL -->
+        <div id="vkPanelCombustivel" hidden>
+          <div class="valor-km-section-box">
+            <div class="valor-km-section-header">
+              <span class="valor-km-section-title">⛽ Cálculo de Combustível</span>
+              <button type="button" id="vkPullTotalKmBtn" class="valor-km-pill-btn"
+                onclick="pullTotalKmToFuel()" style="display: none;">
+                🔄 Puxar Total KM
+              </button>
+            </div>
+
+            <div class="valor-km-fuel-grid">
+              <label class="valor-km-field-label">
+                <span>Total KM</span>
+                <input type="text" inputmode="decimal" id="vkFuelTotalKm" placeholder="Ex: 320"
+                  oninput="onValorKmFuelInput('fuelTotalKm', this.value)" />
+              </label>
+              <label class="valor-km-field-label">
+                <span>KM por Litro (km/L)</span>
+                <input type="text" inputmode="decimal" id="vkFuelKmPerLiter" placeholder="Ex: 10"
+                  oninput="onValorKmFuelInput('fuelKmPerLiter', this.value)" />
+              </label>
+              <label class="valor-km-field-label" style="grid-column: 1 / -1;">
+                <span>Valor do Combustível (R$ / Litro)</span>
+                <input type="text" inputmode="decimal" id="vkFuelPricePerLiter" placeholder="Ex: 6,29"
+                  oninput="onValorKmFuelInput('fuelPricePerLiter', this.value)" />
+              </label>
+            </div>
+          </div>
+
+          <div id="vkCombustivelPreviewBox" class="valor-km-preview-box"></div>
+
+          <div class="valor-km-share-grid">
+            <button type="button" class="primary-btn valor-km-share-pdf-btn" onclick="shareValorKmCombustivelPdf()">
+              📄 Compartilhar PDF
+            </button>
+            <button type="button" class="primary-btn valor-km-share-img-btn" onclick="shareValorKmCombustivelImage()">
+              🖼️ Compartilhar Imagem
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 
@@ -655,7 +862,7 @@
               <div
                 style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
                 Versão em Uso</div>
-              <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.57.0
+              <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.58.0
               </div>
             </div>
           </div>
@@ -675,7 +882,7 @@
           <div style="display: flex; align-items: center; gap: 6px; color: #475569;">
             <span>🌐</span>
             <span>Servidor (version.json):</span>
-            <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.57.0</strong>
+            <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.58.0</strong>
           </div>
           <button type="button" onclick="checkForSystemUpdates(true)"
             style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-weight: 700; font-size: 0.72rem; padding: 3px 8px; border-radius: 5px; cursor: pointer;">
@@ -690,7 +897,7 @@
 
         <button id="downloadApkBtn" type="button" onclick="baixarApkAtualizado(event)"
           style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; background: #059669; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; box-sizing: border-box; box-shadow: 0 2px 4px rgba(5,150,105,0.25);">
-          📥 Baixar APK Atualizado (v2.57.0)
+          📥 Baixar APK Atualizado (v2.58.0)
         </button>
 
         <button id="downloadOpenCamera2Btn" type="button" onclick="baixarOpenCamera2Apk(event)"
@@ -1847,7 +2054,7 @@
 
   <!-- JSZIP CDN for client-side ZIP packaging -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="app.js?v=2570"></script>
+  <script src="app.js?v=2580"></script>
 
   <!-- MODAL DE AGENDAR VISTORIA COM SEGURADO (WHATSAPP) -->
   <div id="agendarVistoriaModal" class="photo-modal-overlay"

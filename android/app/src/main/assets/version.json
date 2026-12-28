@@ -1,7 +1,7 @@
 {
-  "version": "2.57.0",
-  "versionCode": 2570,
-  "updatedAt": "2026-12-12T15:15:00.000Z",
-  "buildDate": "2026-12-12T15:15:00.000Z",
-  "changelog": "Bloqueia rolagem do fundo enquanto modais estiverem abertos e corrige botao voltar nativo para modais, abas e confirmacao de saida. v2.57.0."
+  "version": "2.58.0",
+  "versionCode": 2580,
+  "updatedAt": "2026-12-28T20:40:00.000Z",
+  "buildDate": "2026-12-28T20:40:00.000Z",
+  "changelog": "Adiciona aba Valor KM na tela inicial com sub-abas Valor KM Rodado e Valor Combustivel e compartilhamento em PDF e Imagem. v2.58.0."
 }

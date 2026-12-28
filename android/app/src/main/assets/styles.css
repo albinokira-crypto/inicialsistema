@@ -439,6 +439,18 @@ input, select, textarea {
   background: #dbeafe;
 }
 
+.menu-btn.special-btn-valorkm {
+  background: #e0f2fe !important;
+  color: #0369a1 !important;
+  border: 1px solid #bae6fd !important;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.menu-btn.special-btn-valorkm:hover {
+  background: #bae6fd !important;
+}
+
 .view-header-card {
   display: flex !important;
   justify-content: space-between !important;
@@ -2895,4 +2907,325 @@ body.modal-scroll-locked {
 #vpReviewSheetList {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Página Valor KM */
+.valor-km-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 5px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  border: 1px solid #e2e8f0;
+}
+
+.valor-km-subtab-btn {
+  border: none;
+  border-radius: 9px;
+  padding: 10px 8px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  touch-action: manipulation;
+  text-align: center;
+}
+
+.valor-km-subtab-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+}
+
+.valor-km-meta-grid,
+.valor-km-two-cols,
+.valor-km-fuel-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.valor-km-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+  margin: 0;
+}
+
+.valor-km-field-label input,
+.valor-km-field-label select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 0.86rem;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.valor-km-section-box {
+  background: #f8fafc;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  box-sizing: border-box;
+}
+
+.valor-km-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.valor-km-section-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.valor-km-quick-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.valor-km-pill-btn {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  color: #334155;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  width: auto !important;
+  flex: 0 0 auto;
+  touch-action: manipulation;
+}
+
+.valor-km-pill-btn.is-active {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.valor-km-link-btn {
+  background: none;
+  border: none;
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 4px;
+  width: auto !important;
+}
+
+.valor-km-trip-group {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.valor-km-trip-badge {
+  display: inline-block;
+  align-self: flex-start;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 9px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.valor-km-trip-badge.is-return {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.valor-km-total-banner {
+  background: #eff6ff;
+  border: 1.5px solid #bfdbfe;
+  color: #1e3a8a;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  text-align: center;
+  margin-top: 2px;
+}
+
+.valor-km-rates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.valor-km-rate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+}
+
+.valor-km-rate-prefix {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #475569;
+  flex-shrink: 0;
+}
+
+.valor-km-rate-input {
+  width: 82px !important;
+  min-width: 72px;
+  padding: 6px 8px !important;
+  border-radius: 7px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0f172a;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.valor-km-rate-line-total {
+  flex: 1;
+  text-align: right;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #059669;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.valor-km-rate-remove-btn {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  width: 26px !important;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 900;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.valor-km-add-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.valor-km-preview-box {
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 12px;
+  font-size: 0.85rem;
+  color: #1e293b;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.valor-km-preview-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #1e40af;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.valor-km-preview-divider {
+  border-top: 1.5px dashed #cbd5e1;
+  margin: 10px 0;
+}
+
+.valor-km-preview-option-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.valor-km-preview-option-row:last-child {
+  border-bottom: none;
+}
+
+.valor-km-fuel-highlight {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: #ecfdf5;
+  border: 1.5px solid #86efac;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 800;
+  color: #065f46;
+  font-size: 1rem;
+}
+
+.valor-km-share-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.valor-km-share-pdf-btn {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+.valor-km-share-img-btn {
+  background: #059669 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+}
+
+@media (max-width: 520px) {
+  .valor-km-meta-grid {
+    grid-template-columns: 1fr;
+  }
 }

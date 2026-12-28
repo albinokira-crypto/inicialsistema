@@ -32,6 +32,10 @@ function backToHomeMenu() {
   if (ofSearchInputEl) ofSearchInputEl.value = '';
   if (ofSearchClearEl) ofSearchClearEl.style.display = 'none';
 
+  if (typeof closeAllCompactSuggestions === 'function') {
+    closeAllCompactSuggestions();
+  }
+
   showWelcomeScreen();
   if (typeof window.scrollTo === 'function') {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -49,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.57.0';
+let CURRENT_APP_VERSION = 'v2.58.0';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -2522,6 +2526,10 @@ function handleMenuButtonClick(targetDay) {
       if (ofClearEl) ofClearEl.style.display = 'none';
       setupOficinaSearch();
       renderOficinas();
+    } else if (selectedDay === 'Valor KM') {
+      if (typeof initValorKmSection === 'function') {
+        initValorKmSection();
+      }
     }
 
     updatePageTitleHeader();
@@ -2563,6 +2571,10 @@ window.backToHomeMenu = function() {
   const ofSearchClearEl = document.getElementById('oficinaSearchClearBtn');
   if (ofSearchInputEl) ofSearchInputEl.value = '';
   if (ofSearchClearEl) ofSearchClearEl.style.display = 'none';
+
+  if (typeof closeAllCompactSuggestions === 'function') {
+    closeAllCompactSuggestions();
+  }
 
   showWelcomeScreen();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4193,6 +4205,7 @@ function updatePageTitleHeader() {
   else if (selectedDay === 'Total da semana') titleText = 'Total da Semana';
   else if (selectedDay === 'Todas as vistorias') titleText = 'Todas as Vistorias';
   else if (selectedDay === 'Supervisão') titleText = 'Supervisão';
+  else if (selectedDay === 'Valor KM') titleText = 'Valor KM';
 
   elem.innerHTML = titleText;
   elem.textContent = titleText;
@@ -4247,6 +4260,8 @@ function updateFormDisplay() {
   
   if (supervisaoFormCard) supervisaoFormCard.hidden = !(selectedDay === 'Supervisão' && isSupervisaoFormOpen);
   if (supervisaoRecordsCard) supervisaoRecordsCard.hidden = selectedDay !== 'Supervisão';
+  const valorKmCardEl = document.getElementById('valorKmCard');
+  if (valorKmCardEl) valorKmCardEl.hidden = selectedDay !== 'Valor KM';
 
   if (clearWeekButton && clearMonthButton) {
     if (selectedDay === 'Todas as vistorias') {
@@ -5525,7 +5540,13 @@ const SUGGESTION_FIELD_CONFIGS = {
       return [details.radioBrand];
     },
     IGNORED_RADIO_SUGGESTION_VALUES
-  )
+  ),
+  vkAddress: {
+    ...makeTextSuggestionConfig('Endereços Salvos', [], () => [], IGNORED_COMMON_SUGGESTION_VALUES),
+    minLength: 4,
+    maxItems: 8,
+    getDynamicItems: () => (typeof getValorKmAddressCandidates === 'function' ? getValorKmAddressCandidates() : [])
+  }
 };
 
 function renderRadioFieldHtml() {
@@ -5587,6 +5608,23 @@ function getCompactFieldSuggestions(fieldType, rawQuery = '', mode = 'input') {
       isDefault: true
     });
   });
+
+  if (typeof cfg.getDynamicItems === 'function') {
+    cfg.getDynamicItems().forEach((dynItem, dynIdx) => {
+      const label = dynItem && dynItem.label ? String(dynItem.label).trim() : '';
+      const key = cfg.normalizeKey(label);
+      if (!key || !label || key.length < (cfg.minLength || 2)) return;
+      if (!statsMap.has(key)) {
+        statsMap.set(key, {
+          key,
+          label,
+          count: dynItem.count || 1,
+          defaultOrder: dynIdx,
+          isDefault: false
+        });
+      }
+    });
+  }
 
   if (Array.isArray(items)) {
     items.forEach((item) => {
@@ -5753,6 +5791,17 @@ function selectCompactSuggestion(btn) {
 
   if (input.dataset.suggestType === 'bateria') {
     updateBateriaButtonsUI(input.closest('.form-toggle-field'), finalVal);
+  } else if (input.dataset.suggestType === 'vkAddress') {
+    const vkAddressMap = {
+      vkIdaSaida: 'idaSaida',
+      vkIdaChegada: 'idaChegada',
+      vkVoltaSaida: 'voltaSaida',
+      vkVoltaChegada: 'voltaChegada'
+    };
+    const stateKey = vkAddressMap[input.id];
+    if (stateKey && typeof onValorKmAddressOrKmInput === 'function') {
+      onValorKmAddressOrKmInput(stateKey, finalVal);
+    }
   }
 
   closeCompactSuggestions(scope);
@@ -15720,3 +15769,1190 @@ window.vpCopyTireToAll = function() {
 window.vpCopyTireMeasure = function(fromPrefix) {
   window.vpCopyTireToSingle(fromPrefix);
 };
+
+// ============================================================
+// MÓDULO VALOR KM (Valor KM Rodado & Valor Combustível)
+// ============================================================
+const VALOR_KM_STORAGE_KEY = 'vistoria_valor_km_state_v1';
+const DEFAULT_VALOR_KM_RATE = '0,50';
+
+function createDefaultValorKmState() {
+  return {
+    activeSubTab: 'km-rodado',
+    companyId: '',
+    reference: '',
+    baseAddress: '',
+    mirrorVolta: true,
+    idaSaida: '',
+    idaChegada: '',
+    voltaSaida: '',
+    voltaChegada: '',
+    kmIda: '',
+    kmVolta: '',
+    rates: [DEFAULT_VALOR_KM_RATE],
+    fuelTotalKm: '',
+    fuelTotalKmManual: false,
+    fuelKmPerLiter: '',
+    fuelPricePerLiter: '',
+    recentAddresses: []
+  };
+}
+
+let valorKmState = createDefaultValorKmState();
+let valorKmLoadedOnce = false;
+
+function loadValorKmState() {
+  if (valorKmLoadedOnce) return;
+  valorKmLoadedOnce = true;
+
+  let raw = null;
+  try {
+    raw = localStorage.getItem(VALOR_KM_STORAGE_KEY);
+  } catch (e) {}
+
+  if (!raw && window.AndroidInterface && typeof window.AndroidInterface.getNativeData === 'function') {
+    try {
+      const nativeRaw = window.AndroidInterface.getNativeData(VALOR_KM_STORAGE_KEY);
+      if (nativeRaw && nativeRaw.trim().startsWith('{')) raw = nativeRaw;
+    } catch (e) {}
+  }
+
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        valorKmState = { ...createDefaultValorKmState(), ...parsed };
+      }
+    } catch (e) {}
+  }
+
+  if (!Array.isArray(valorKmState.rates) || valorKmState.rates.length === 0) {
+    valorKmState.rates = [DEFAULT_VALOR_KM_RATE];
+  }
+  if (!Array.isArray(valorKmState.recentAddresses)) {
+    valorKmState.recentAddresses = [];
+  }
+}
+
+function saveValorKmState() {
+  try {
+    const jsonStr = JSON.stringify(valorKmState);
+    localStorage.setItem(VALOR_KM_STORAGE_KEY, jsonStr);
+    if (window.AndroidInterface && typeof window.AndroidInterface.saveNativeData === 'function') {
+      try {
+        window.AndroidInterface.saveNativeData(VALOR_KM_STORAGE_KEY, jsonStr);
+      } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+function parseValorKmNumber(raw) {
+  if (raw === null || raw === undefined) return NaN;
+  let str = String(raw).trim();
+  if (!str) return NaN;
+  if (str.includes('.') && str.includes(',')) {
+    str = str.replace(/\./g, '').replace(',', '.');
+  } else {
+    str = str.replace(',', '.');
+  }
+  str = str.replace(/[^0-9.-]/g, '');
+  const num = parseFloat(str);
+  return Number.isFinite(num) && num >= 0 ? num : NaN;
+}
+
+function formatValorKmDecimal(val, minDec = 2, maxDec = 2) {
+  const num = Number.isFinite(val) ? val : 0;
+  return num.toLocaleString('pt-BR', { minimumFractionDigits: minDec, maximumFractionDigits: maxDec });
+}
+
+function formatValorKmCurrency(val) {
+  return `R$ ${formatValorKmDecimal(val, 2, 2)}`;
+}
+
+function formatValorKmDistance(val) {
+  const num = Number.isFinite(val) ? val : 0;
+  return Number.isInteger(num) ? String(num) : formatValorKmDecimal(num, 0, 2);
+}
+
+function getValorKmAddressCandidates() {
+  loadValorKmState();
+  const seen = new Set();
+  const candidates = [];
+  const pushUnique = (addr, count) => {
+    const trimmed = addr ? String(addr).trim() : '';
+    const norm = normalizeSearchText(trimmed);
+    if (!trimmed || !norm || seen.has(norm)) return;
+    seen.add(norm);
+    candidates.push({ label: trimmed, count });
+  };
+  if (valorKmState.baseAddress) pushUnique(valorKmState.baseAddress, 100);
+  (valorKmState.recentAddresses || []).forEach((addr, idx) => {
+    pushUnique(addr, Math.max(1, 50 - idx));
+  });
+  return candidates;
+}
+window.getValorKmAddressCandidates = getValorKmAddressCandidates;
+
+function recordValorKmRecentAddresses() {
+  const inputs = [
+    valorKmState.idaSaida,
+    valorKmState.idaChegada,
+    valorKmState.voltaSaida,
+    valorKmState.voltaChegada
+  ];
+  let changed = false;
+  inputs.forEach((raw) => {
+    const addr = raw ? String(raw).trim() : '';
+    if (!addr || addr.length < 4) return;
+    const norm = normalizeSearchText(addr);
+    const existingIdx = valorKmState.recentAddresses.findIndex((a) => normalizeSearchText(a) === norm);
+    if (existingIdx !== -1) {
+      valorKmState.recentAddresses.splice(existingIdx, 1);
+    }
+    valorKmState.recentAddresses.unshift(addr);
+    changed = true;
+  });
+  if (valorKmState.recentAddresses.length > 15) {
+    valorKmState.recentAddresses = valorKmState.recentAddresses.slice(0, 15);
+  }
+  if (changed) saveValorKmState();
+}
+
+function getSelectedValorKmCompanyName() {
+  if (!valorKmState.companyId || !Array.isArray(companies)) return '';
+  const found = companies.find((c) => String(c.id) === String(valorKmState.companyId));
+  return found ? found.name : '';
+}
+
+function getValorKmTripTotals() {
+  const kmIdaNum = parseValorKmNumber(valorKmState.kmIda);
+  const kmVoltaNum = parseValorKmNumber(valorKmState.kmVolta);
+  const kmIda = Number.isFinite(kmIdaNum) ? kmIdaNum : 0;
+  const kmVolta = Number.isFinite(kmVoltaNum) ? kmVoltaNum : 0;
+  const totalKm = kmIda + kmVolta;
+
+  const filledRates = (valorKmState.rates || [])
+    .map((raw, idx) => ({ idx, raw, val: parseValorKmNumber(raw) }))
+    .filter((entry) => Number.isFinite(entry.val) && entry.val > 0)
+    .map((entry) => ({
+      ...entry,
+      totalValue: totalKm * entry.val
+    }));
+
+  return { kmIda, kmVolta, totalKm, filledRates };
+}
+
+function getValorKmFuelTotals() {
+  const kmNum = parseValorKmNumber(valorKmState.fuelTotalKm);
+  const kmlNum = parseValorKmNumber(valorKmState.fuelKmPerLiter);
+  const priceNum = parseValorKmNumber(valorKmState.fuelPricePerLiter);
+
+  const totalKm = Number.isFinite(kmNum) ? kmNum : 0;
+  const kmPerLiter = Number.isFinite(kmlNum) ? kmlNum : 0;
+  const pricePerLiter = Number.isFinite(priceNum) ? priceNum : 0;
+  const liters = (totalKm > 0 && kmPerLiter > 0) ? (totalKm / kmPerLiter) : 0;
+  const totalCost = liters * pricePerLiter;
+
+  return { totalKm, kmPerLiter, pricePerLiter, liters, totalCost };
+}
+
+function populateValorKmCompanySelect() {
+  const selectEl = document.getElementById('vkCompanySelect');
+  if (!selectEl) return;
+  const opts = ['<option value="">Geral (sem empresa)</option>'];
+  if (Array.isArray(companies)) {
+    companies.forEach((c) => {
+      opts.push(`<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`);
+    });
+  }
+  selectEl.innerHTML = opts.join('');
+  if (valorKmState.companyId && Array.isArray(companies) && companies.some((c) => String(c.id) === String(valorKmState.companyId))) {
+    selectEl.value = valorKmState.companyId;
+  } else {
+    selectEl.value = '';
+  }
+}
+
+function syncValorKmInputsFromState() {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val || '';
+  };
+
+  setVal('vkReferenceInput', valorKmState.reference);
+  setVal('vkIdaSaida', valorKmState.idaSaida);
+  setVal('vkIdaChegada', valorKmState.idaChegada);
+  setVal('vkVoltaSaida', valorKmState.voltaSaida);
+  setVal('vkVoltaChegada', valorKmState.voltaChegada);
+  setVal('vkKmIda', valorKmState.kmIda);
+  setVal('vkKmVolta', valorKmState.kmVolta);
+  setVal('vkFuelTotalKm', valorKmState.fuelTotalKm);
+  setVal('vkFuelKmPerLiter', valorKmState.fuelKmPerLiter);
+  setVal('vkFuelPricePerLiter', valorKmState.fuelPricePerLiter);
+
+  const mirrorBtn = document.getElementById('vkMirrorVoltaBtn');
+  if (mirrorBtn) {
+    mirrorBtn.classList.toggle('is-active', Boolean(valorKmState.mirrorVolta));
+  }
+  const useBaseBtn = document.getElementById('vkUseBaseBtn');
+  if (useBaseBtn) {
+    useBaseBtn.style.display = valorKmState.baseAddress ? 'inline-flex' : 'none';
+  }
+}
+
+function renderValorKmRatesList() {
+  const listEl = document.getElementById('vkRatesList');
+  if (!listEl) return;
+
+  const { totalKm } = getValorKmTripTotals();
+  const canRemove = valorKmState.rates.length > 1;
+
+  listEl.innerHTML = valorKmState.rates.map((rateStr, idx) => {
+    const num = parseValorKmNumber(rateStr);
+    const hasTotal = Number.isFinite(num) && num > 0 && totalKm > 0;
+    const totalTxt = hasTotal ? `= ${formatValorKmCurrency(totalKm * num)}` : '—';
+    const removeBtnHtml = canRemove
+      ? `<button type="button" class="valor-km-rate-remove-btn" onclick="removeValorKmRate(${idx})" aria-label="Remover opção">✕</button>`
+      : '';
+
+    return `
+      <div class="valor-km-rate-row">
+        <span class="valor-km-rate-prefix">R$</span>
+        <input type="text" inputmode="decimal" class="vk-rate-input valor-km-rate-input" data-rate-idx="${idx}" value="${escapeHtml(rateStr)}" oninput="onValorKmRateInput(${idx}, this.value)" placeholder="0,00" />
+        <span class="valor-km-rate-line-total" data-rate-preview="${idx}">${escapeHtml(totalTxt)}</span>
+        ${removeBtnHtml}
+      </div>
+    `;
+  }).join('');
+}
+
+function updateValorKmRateLinePreviews() {
+  const { totalKm } = getValorKmTripTotals();
+  valorKmState.rates.forEach((rateStr, idx) => {
+    const previewSpan = document.querySelector(`[data-rate-preview="${idx}"]`);
+    if (!previewSpan) return;
+    const num = parseValorKmNumber(rateStr);
+    previewSpan.textContent = (Number.isFinite(num) && num > 0 && totalKm > 0)
+      ? `= ${formatValorKmCurrency(totalKm * num)}`
+      : '—';
+  });
+}
+
+function updateValorKmTotalBanner() {
+  const banner = document.getElementById('vkTotalKmBanner');
+  if (!banner) return;
+  const { kmIda, kmVolta, totalKm } = getValorKmTripTotals();
+  if (kmIda > 0 && kmVolta > 0) {
+    banner.innerHTML = `${formatValorKmDistance(kmIda)} km ida + ${formatValorKmDistance(kmVolta)} km volta = <strong>${formatValorKmDistance(totalKm)} km</strong>`;
+  } else {
+    banner.innerHTML = `Total: <strong>${formatValorKmDistance(totalKm)} km</strong>`;
+  }
+}
+
+function renderValorKmRodadoPreview() {
+  updateValorKmTotalBanner();
+  updateValorKmRateLinePreviews();
+
+  const box = document.getElementById('vkRodadoPreviewBox');
+  if (!box) return;
+
+  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
+  const hasIdaAddr = Boolean((valorKmState.idaSaida || '').trim() || (valorKmState.idaChegada || '').trim());
+  const hasVoltaAddr = Boolean((valorKmState.voltaSaida || '').trim() || (valorKmState.voltaChegada || '').trim()) && (kmVolta > 0 || !valorKmState.mirrorVolta || hasIdaAddr);
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+
+  let html = `<div class="valor-km-preview-title">Resumo KM Rodado</div>`;
+  if (companyName || refText) {
+    const metaParts = [companyName, refText].filter(Boolean);
+    html += `<div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 8px;">${escapeHtml(metaParts.join(' • '))}</div>`;
+  }
+
+  if (hasIdaAddr || hasVoltaAddr) {
+    html += `<div style="font-weight: 800; color: #0f172a; margin-bottom: 6px;">Endereço</div>`;
+    if (valorKmState.idaSaida.trim()) {
+      html += `<div style="margin-bottom: 4px;"><b>Saída:</b> ${escapeHtml(valorKmState.idaSaida.trim())}</div>`;
+    }
+    if (valorKmState.idaChegada.trim()) {
+      html += `<div style="margin-bottom: 6px;"><b>Chegada:</b> ${escapeHtml(valorKmState.idaChegada.trim())}</div>`;
+    }
+    if (hasVoltaAddr && (valorKmState.voltaSaida.trim() || valorKmState.voltaChegada.trim()) && kmVolta > 0) {
+      if (valorKmState.voltaSaida.trim()) {
+        html += `<div style="margin-bottom: 4px;"><b>Saída (Volta):</b> ${escapeHtml(valorKmState.voltaSaida.trim())}</div>`;
+      }
+      if (valorKmState.voltaChegada.trim()) {
+        html += `<div style="margin-bottom: 6px;"><b>Chegada (Volta):</b> ${escapeHtml(valorKmState.voltaChegada.trim())}</div>`;
+      }
+    }
+  }
+
+  if (kmIda > 0) html += `<div><b>${formatValorKmDistance(kmIda)} km</b> ida</div>`;
+  if (kmVolta > 0) html += `<div><b>${formatValorKmDistance(kmVolta)} km</b> volta</div>`;
+
+  html += `<div class="valor-km-preview-divider"></div>`;
+  html += `<div style="font-size: 0.96rem; font-weight: 800; color: #1e40af; margin-bottom: 6px;">${formatValorKmDistance(totalKm)} km</div>`;
+
+  if (totalKm <= 0 || filledRates.length === 0) {
+    html += `<div style="font-size: 0.8rem; color: #64748b; font-style: italic;">Preencha a quilometragem (KM) para calcular os valores acima.</div>`;
+  } else {
+    html += filledRates.map((item) => `
+      <div class="valor-km-preview-option-row">
+        <span>${formatValorKmDistance(totalKm)} × ${formatValorKmDecimal(item.val, 2, 2)}</span>
+        <span style="color: #059669;">${formatValorKmCurrency(item.totalValue)}</span>
+      </div>
+    `).join('');
+  }
+
+  box.innerHTML = html;
+}
+
+function renderValorKmCombustivelPreview() {
+  const pullBtn = document.getElementById('vkPullTotalKmBtn');
+  const { totalKm: rodadoTotal } = getValorKmTripTotals();
+  if (pullBtn) {
+    if (rodadoTotal > 0) {
+      pullBtn.style.display = 'inline-flex';
+      pullBtn.textContent = `🔄 Puxar ${formatValorKmDistance(rodadoTotal)} km`;
+    } else {
+      pullBtn.style.display = 'none';
+    }
+  }
+
+  const box = document.getElementById('vkCombustivelPreviewBox');
+  if (!box) return;
+
+  const { totalKm, kmPerLiter, pricePerLiter, liters, totalCost } = getValorKmFuelTotals();
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+
+  let html = `<div class="valor-km-preview-title">Resumo Combustível</div>`;
+  if (companyName || refText) {
+    const metaParts = [companyName, refText].filter(Boolean);
+    html += `<div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 8px;">${escapeHtml(metaParts.join(' • '))}</div>`;
+  }
+
+  html += `
+    <div class="valor-km-preview-option-row">
+      <span>Total KM</span>
+      <span>${formatValorKmDistance(totalKm)} km</span>
+    </div>
+    <div class="valor-km-preview-option-row">
+      <span>Consumo (KM por litro)</span>
+      <span>${kmPerLiter > 0 ? `${formatValorKmDecimal(kmPerLiter, 1, 2)} km/L` : '—'}</span>
+    </div>
+    <div class="valor-km-preview-option-row">
+      <span>Litros estimados (Total ÷ KM/L)</span>
+      <span>${liters > 0 ? `${formatValorKmDecimal(liters, 2, 2)} L` : '—'}</span>
+    </div>
+    <div class="valor-km-preview-option-row">
+      <span>Valor do Combustível</span>
+      <span>${pricePerLiter > 0 ? `${formatValorKmCurrency(pricePerLiter)} / L` : '—'}</span>
+    </div>
+  `;
+
+  if (totalKm > 0 && kmPerLiter > 0 && pricePerLiter > 0) {
+    html += `
+      <div style="font-size: 0.76rem; color: #64748b; margin-top: 8px; text-align: center;">
+        (${formatValorKmDistance(totalKm)} ÷ ${formatValorKmDecimal(kmPerLiter, 1, 2)}) × ${formatValorKmCurrency(pricePerLiter)}
+      </div>
+      <div class="valor-km-fuel-highlight">
+        <span>Total Combustível</span>
+        <span>${formatValorKmCurrency(totalCost)}</span>
+      </div>
+    `;
+  } else {
+    html += `<div style="font-size: 0.8rem; color: #64748b; font-style: italic; margin-top: 8px;">Preencha Total KM, KM por litro e Valor do combustível para ver o total.</div>`;
+  }
+
+  box.innerHTML = html;
+}
+
+function initValorKmSection() {
+  loadValorKmState();
+  if (!valorKmState.idaSaida && valorKmState.baseAddress) {
+    valorKmState.idaSaida = valorKmState.baseAddress;
+    if (valorKmState.mirrorVolta) {
+      valorKmState.voltaChegada = valorKmState.baseAddress;
+    }
+  }
+  populateValorKmCompanySelect();
+  syncValorKmInputsFromState();
+  renderValorKmRatesList();
+  switchValorKmSubTab(valorKmState.activeSubTab || 'km-rodado', false);
+}
+window.initValorKmSection = initValorKmSection;
+
+function switchValorKmSubTab(subTab, shouldSave = true) {
+  loadValorKmState();
+  const target = subTab === 'combustivel' ? 'combustivel' : 'km-rodado';
+  valorKmState.activeSubTab = target;
+
+  if (target === 'combustivel' && !valorKmState.fuelTotalKmManual) {
+    const { totalKm } = getValorKmTripTotals();
+    if (totalKm > 0) {
+      valorKmState.fuelTotalKm = formatValorKmDistance(totalKm);
+      const fuelInput = document.getElementById('vkFuelTotalKm');
+      if (fuelInput) fuelInput.value = valorKmState.fuelTotalKm;
+    }
+  }
+
+  const rodadoBtn = document.getElementById('vkSubTabRodado');
+  const combBtn = document.getElementById('vkSubTabCombustivel');
+  const rodadoPanel = document.getElementById('vkPanelRodado');
+  const combPanel = document.getElementById('vkPanelCombustivel');
+
+  if (rodadoBtn) rodadoBtn.classList.toggle('active', target === 'km-rodado');
+  if (combBtn) combBtn.classList.toggle('active', target === 'combustivel');
+  if (rodadoPanel) rodadoPanel.hidden = target !== 'km-rodado';
+  if (combPanel) combPanel.hidden = target !== 'combustivel';
+
+  if (typeof closeAllCompactSuggestions === 'function') {
+    closeAllCompactSuggestions();
+  }
+
+  if (target === 'km-rodado') {
+    renderValorKmRodadoPreview();
+  } else {
+    renderValorKmCombustivelPreview();
+  }
+
+  if (shouldSave) saveValorKmState();
+}
+window.switchValorKmSubTab = switchValorKmSubTab;
+
+function onValorKmMetaChanged() {
+  const compSelect = document.getElementById('vkCompanySelect');
+  const refInput = document.getElementById('vkReferenceInput');
+  valorKmState.companyId = compSelect ? compSelect.value : '';
+  valorKmState.reference = refInput ? refInput.value : '';
+  saveValorKmState();
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+}
+window.onValorKmMetaChanged = onValorKmMetaChanged;
+
+function onValorKmAddressOrKmInput(field, rawValue) {
+  valorKmState[field] = rawValue;
+
+  if (field === 'voltaSaida' || field === 'voltaChegada' || field === 'kmVolta') {
+    if (valorKmState.mirrorVolta) {
+      valorKmState.mirrorVolta = false;
+      const mirrorBtn = document.getElementById('vkMirrorVoltaBtn');
+      if (mirrorBtn) mirrorBtn.classList.remove('is-active');
+    }
+  } else if (valorKmState.mirrorVolta) {
+    if (field === 'idaSaida') {
+      valorKmState.voltaChegada = rawValue;
+      const el = document.getElementById('vkVoltaChegada');
+      if (el) el.value = rawValue;
+    } else if (field === 'idaChegada') {
+      valorKmState.voltaSaida = rawValue;
+      const el = document.getElementById('vkVoltaSaida');
+      if (el) el.value = rawValue;
+    } else if (field === 'kmIda') {
+      valorKmState.kmVolta = rawValue;
+      const el = document.getElementById('vkKmVolta');
+      if (el) el.value = rawValue;
+    }
+  }
+
+  if ((field === 'kmIda' || field === 'kmVolta') && !valorKmState.fuelTotalKmManual) {
+    const { totalKm } = getValorKmTripTotals();
+    valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+    const fuelEl = document.getElementById('vkFuelTotalKm');
+    if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.onValorKmAddressOrKmInput = onValorKmAddressOrKmInput;
+
+function toggleValorKmMirrorVolta() {
+  valorKmState.mirrorVolta = !valorKmState.mirrorVolta;
+  if (valorKmState.mirrorVolta) {
+    valorKmState.voltaSaida = valorKmState.idaChegada;
+    valorKmState.voltaChegada = valorKmState.idaSaida;
+    valorKmState.kmVolta = valorKmState.kmIda;
+    syncValorKmInputsFromState();
+  } else {
+    const mirrorBtn = document.getElementById('vkMirrorVoltaBtn');
+    if (mirrorBtn) mirrorBtn.classList.remove('is-active');
+  }
+  if (!valorKmState.fuelTotalKmManual) {
+    const { totalKm } = getValorKmTripTotals();
+    valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+    const fuelEl = document.getElementById('vkFuelTotalKm');
+    if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.toggleValorKmMirrorVolta = toggleValorKmMirrorVolta;
+
+function saveValorKmBaseAddress() {
+  const addr = (valorKmState.idaSaida || '').trim();
+  if (!addr) {
+    if (typeof showToastNotification === 'function') {
+      showToastNotification('Digite primeiro o endereço em Saída (Ida) para salvar como base.', 2400);
+    }
+    return;
+  }
+  valorKmState.baseAddress = addr;
+  recordValorKmRecentAddresses();
+  saveValorKmState();
+  syncValorKmInputsFromState();
+  if (typeof showToastNotification === 'function') {
+    showToastNotification('✓ Endereço base salvo com sucesso!', 2000);
+  }
+}
+window.saveValorKmBaseAddress = saveValorKmBaseAddress;
+
+function applyValorKmBaseAddress() {
+  if (!valorKmState.baseAddress) return;
+  valorKmState.idaSaida = valorKmState.baseAddress;
+  const el = document.getElementById('vkIdaSaida');
+  if (el) el.value = valorKmState.baseAddress;
+  if (valorKmState.mirrorVolta) {
+    valorKmState.voltaChegada = valorKmState.baseAddress;
+    const voltaEl = document.getElementById('vkVoltaChegada');
+    if (voltaEl) voltaEl.value = valorKmState.baseAddress;
+  }
+  renderValorKmRodadoPreview();
+  saveValorKmState();
+}
+window.applyValorKmBaseAddress = applyValorKmBaseAddress;
+
+function clearValorKmVoltaOnly() {
+  valorKmState.mirrorVolta = false;
+  valorKmState.voltaSaida = '';
+  valorKmState.voltaChegada = '';
+  valorKmState.kmVolta = '0';
+  syncValorKmInputsFromState();
+  if (!valorKmState.fuelTotalKmManual) {
+    const { totalKm } = getValorKmTripTotals();
+    valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+    const fuelEl = document.getElementById('vkFuelTotalKm');
+    if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.clearValorKmVoltaOnly = clearValorKmVoltaOnly;
+
+function resetValorKmTrip() {
+  valorKmState.mirrorVolta = true;
+  valorKmState.idaSaida = valorKmState.baseAddress || '';
+  valorKmState.idaChegada = '';
+  valorKmState.voltaSaida = '';
+  valorKmState.voltaChegada = valorKmState.idaSaida;
+  valorKmState.kmIda = '';
+  valorKmState.kmVolta = '';
+  valorKmState.rates = [DEFAULT_VALOR_KM_RATE];
+  if (!valorKmState.fuelTotalKmManual) {
+    valorKmState.fuelTotalKm = '';
+  }
+  syncValorKmInputsFromState();
+  renderValorKmRatesList();
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.resetValorKmTrip = resetValorKmTrip;
+
+function addValorKmRate() {
+  const inputs = document.querySelectorAll('#vkRatesList input.vk-rate-input');
+  if (inputs.length > 0) {
+    valorKmState.rates = Array.from(inputs).map((inp) => inp.value);
+  }
+
+  let baseCents = 40;
+  for (let i = valorKmState.rates.length - 1; i >= 0; i--) {
+    const num = parseValorKmNumber(valorKmState.rates[i]);
+    if (Number.isFinite(num) && num >= 0) {
+      baseCents = Math.round(num * 100);
+      break;
+    }
+  }
+
+  const nextStr = ((baseCents + 10) / 100).toFixed(2).replace('.', ',');
+  valorKmState.rates.push(nextStr);
+
+  renderValorKmRatesList();
+  renderValorKmRodadoPreview();
+  saveValorKmState();
+}
+window.addValorKmRate = addValorKmRate;
+
+function onValorKmRateInput(idx, rawValue) {
+  valorKmState.rates[idx] = rawValue;
+  renderValorKmRodadoPreview();
+  saveValorKmState();
+}
+window.onValorKmRateInput = onValorKmRateInput;
+
+function removeValorKmRate(idx) {
+  if (valorKmState.rates.length <= 1) return;
+  valorKmState.rates.splice(idx, 1);
+  renderValorKmRatesList();
+  renderValorKmRodadoPreview();
+  saveValorKmState();
+}
+window.removeValorKmRate = removeValorKmRate;
+
+function onValorKmFuelInput(field, rawValue) {
+  valorKmState[field] = rawValue;
+  if (field === 'fuelTotalKm') {
+    valorKmState.fuelTotalKmManual = Boolean(String(rawValue || '').trim());
+  }
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.onValorKmFuelInput = onValorKmFuelInput;
+
+function pullTotalKmToFuel() {
+  const { totalKm } = getValorKmTripTotals();
+  valorKmState.fuelTotalKmManual = false;
+  valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+  const el = document.getElementById('vkFuelTotalKm');
+  if (el) el.value = valorKmState.fuelTotalKm;
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.pullTotalKmToFuel = pullTotalKmToFuel;
+
+function createValorKmPdfDoc({ title, companyName, referenceText }) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('portrait', 'mm', 'a4');
+  const pageWidth = doc.internal.pageSize.getWidth();
+
+  doc.setFillColor(30, 64, 175);
+  doc.rect(0, 0, pageWidth, 26, 'F');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.setTextColor(255, 255, 255);
+  doc.text(title, pageWidth / 2, 11.5, { align: 'center' });
+
+  const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  const subParts = [companyName, referenceText, `Gerado em ${nowStr}`].filter(Boolean);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(219, 234, 254);
+  doc.text(subParts.join('  |  '), pageWidth / 2, 19.5, { align: 'center' });
+
+  return { doc, startY: 34, pageWidth };
+}
+
+function shareGeneratedPdfDoc(doc, filename, shareTitle, shareText) {
+  try {
+    if (window.AndroidInterface && typeof window.AndroidInterface.sharePdf === 'function') {
+      const base64Pdf = doc.output('datauristring').split(',')[1];
+      window.AndroidInterface.sharePdf(filename, base64Pdf);
+      return;
+    }
+
+    const pdfBlob = doc.output('blob');
+    const file = new File([pdfBlob], filename, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({
+        files: [file],
+        title: shareTitle,
+        text: shareText
+      }).catch(() => doc.save(filename));
+    } else {
+      doc.save(filename);
+    }
+  } catch (err) {
+    console.error('Erro ao compartilhar PDF Valor KM:', err);
+    doc.save(filename);
+  }
+}
+
+function shareGeneratedImageCanvas(canvas, filename, shareTitle, shareText) {
+  try {
+    const pngDataUrl = canvas.toDataURL('image/png');
+    const base64Png = pngDataUrl.split(',')[1];
+
+    if (window.AndroidInterface && typeof window.AndroidInterface.shareImage === 'function') {
+      window.AndroidInterface.shareImage(filename, base64Png);
+      return;
+    }
+
+    if (
+      window.AndroidInterface &&
+      typeof window.AndroidInterface.savePhotoSync === 'function' &&
+      typeof window.AndroidInterface.startShare === 'function'
+    ) {
+      const tempFolder = '__KM_SHARE__';
+      try {
+        if (typeof window.AndroidInterface.deleteInspectionFolder === 'function') {
+          window.AndroidInterface.deleteInspectionFolder(tempFolder);
+        }
+      } catch (e) {}
+      const jpgBase64 = canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+      const jpgFilename = filename.replace(/\.png$/i, '.jpg');
+      const saved = window.AndroidInterface.savePhotoSync(tempFolder, jpgFilename, jpgBase64);
+      if (saved) {
+        window.AndroidInterface.startShare(tempFolder, shareText);
+        return;
+      }
+    }
+
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({
+          files: [file],
+          title: shareTitle,
+          text: shareText
+        }).catch(() => {
+          const a = document.createElement('a');
+          a.href = pngDataUrl;
+          a.download = filename;
+          a.click();
+        });
+      } else {
+        const a = document.createElement('a');
+        a.href = pngDataUrl;
+        a.download = filename;
+        a.click();
+      }
+    }, 'image/png');
+  } catch (err) {
+    console.error('Erro ao compartilhar imagem Valor KM:', err);
+  }
+}
+
+function wrapCanvasTextLines(ctx, text, maxWidth) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines = [], sections = [], optionRows = [], highlightFooter = null }) {
+  const width = 1080;
+  const padX = 56;
+  const cardPadX = 34;
+  const innerWidth = width - padX * 2 - cardPadX * 2;
+
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d');
+
+  const preparedSections = sections.map((sec) => {
+    const linesOut = [];
+    sec.entries.forEach((entry) => {
+      mCtx.font = 'bold 25px sans-serif';
+      const labelText = entry.label ? `${entry.label}: ` : '';
+      const fullText = `${labelText}${entry.value}`;
+      const wrapped = wrapCanvasTextLines(mCtx, fullText, innerWidth);
+      wrapped.forEach((line, lIdx) => {
+        linesOut.push({ line, isFirstOfEntry: lIdx === 0, labelText });
+      });
+    });
+    return { heading: sec.heading, linesOut };
+  });
+
+  let totalHeight = 170;
+  if (companyName || referenceText) totalHeight += 48;
+  preparedSections.forEach((sec) => {
+    if (!sec.linesOut.length) return;
+    totalHeight += 54 + sec.linesOut.length * 36 + 24;
+  });
+  if (infoLines.length > 0) {
+    totalHeight += 36 + infoLines.length * 40 + 26;
+  }
+  if (optionRows.length > 0) {
+    totalHeight += 42 + optionRows.length * 64 + 24;
+  }
+  if (highlightFooter) {
+    totalHeight += 96;
+  }
+  totalHeight += 70;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = totalHeight;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(0, 0, width, totalHeight);
+
+  const drawRoundRect = (x, y, w, h, r, fill, stroke = null) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  };
+
+  drawRoundRect(padX, 34, width - padX * 2, totalHeight - 86, 22, '#ffffff', '#cbd5e1');
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(padX + 22, 34);
+  ctx.arcTo(width - padX, 34, width - padX, 148, 22);
+  ctx.lineTo(width - padX, 148);
+  ctx.lineTo(padX, 148);
+  ctx.lineTo(padX, 56);
+  ctx.arcTo(padX, 34, padX + 22, 34, 22);
+  ctx.closePath();
+  ctx.fillStyle = '#1e40af';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, width / 2, 92);
+
+  const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  ctx.fillStyle = '#dbeafe';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.fillText(`Gerado em ${nowStr}`, width / 2, 128);
+
+  let y = 186;
+  ctx.textAlign = 'left';
+
+  if (companyName || referenceText) {
+    const metaText = [companyName, referenceText].filter(Boolean).join('  •  ');
+    drawRoundRect(padX + cardPadX, y - 28, innerWidth, 44, 10, '#eff6ff', '#bfdbfe');
+    ctx.fillStyle = '#1e3a8a';
+    ctx.font = 'bold 23px sans-serif';
+    ctx.fillText(metaText, padX + cardPadX + 16, y + 2);
+    y += 50;
+  }
+
+  preparedSections.forEach((sec) => {
+    if (!sec.linesOut.length) return;
+    const blockH = 48 + sec.linesOut.length * 36 + 16;
+    drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, '#f8fafc', '#e2e8f0');
+
+    ctx.fillStyle = '#1e40af';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(sec.heading, padX + cardPadX + 20, y + 26);
+
+    let lineY = y + 66;
+    sec.linesOut.forEach((item) => {
+      if (item.isFirstOfEntry && item.labelText) {
+        ctx.font = 'bold 24px sans-serif';
+        ctx.fillStyle = '#0f172a';
+        const lw = ctx.measureText(item.labelText).width;
+        ctx.fillText(item.labelText, padX + cardPadX + 20, lineY);
+        ctx.font = '24px sans-serif';
+        ctx.fillStyle = '#334155';
+        ctx.fillText(item.line.slice(item.labelText.length), padX + cardPadX + 20 + lw, lineY);
+      } else {
+        ctx.font = '24px sans-serif';
+        ctx.fillStyle = '#334155';
+        ctx.fillText(item.line, padX + cardPadX + 20, lineY);
+      }
+      lineY += 36;
+    });
+    y += blockH + 22;
+  });
+
+  if (infoLines.length > 0) {
+    infoLines.forEach((line) => {
+      ctx.font = line.bold ? 'bold 28px sans-serif' : '25px sans-serif';
+      ctx.fillStyle = line.color || '#0f172a';
+      ctx.fillText(line.left, padX + cardPadX + 8, y);
+      if (line.right) {
+        ctx.textAlign = 'right';
+        ctx.fillText(line.right, width - padX - cardPadX - 8, y);
+        ctx.textAlign = 'left';
+      }
+      y += 40;
+    });
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(padX + cardPadX, y - 12);
+    ctx.lineTo(width - padX - cardPadX, y - 12);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    y += 22;
+  }
+
+  optionRows.forEach((row) => {
+    drawRoundRect(padX + cardPadX, y - 34, innerWidth, 52, 10, '#f8fafc', '#e2e8f0');
+    ctx.fillStyle = '#1e293b';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(row.left, padX + cardPadX + 18, y);
+    ctx.fillStyle = row.color || '#059669';
+    ctx.textAlign = 'right';
+    ctx.fillText(row.right, width - padX - cardPadX - 18, y);
+    ctx.textAlign = 'left';
+    y += 64;
+  });
+
+  if (highlightFooter) {
+    y += 6;
+    drawRoundRect(padX + cardPadX, y - 42, innerWidth, 68, 14, '#ecfdf5', '#86efac');
+    ctx.fillStyle = '#065f46';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(highlightFooter.left, padX + cardPadX + 20, y + 4);
+    ctx.textAlign = 'right';
+    ctx.fillText(highlightFooter.right, width - padX - cardPadX - 20, y + 4);
+    ctx.textAlign = 'left';
+  }
+
+  return canvas;
+}
+
+function shareValorKmRodadoPdf() {
+  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
+  if (totalKm <= 0) {
+    window.alert('Informe a quilometragem (KM Ida / KM Volta) antes de compartilhar.');
+    return;
+  }
+  if (!filledRates.length) {
+    window.alert('Preencha pelo menos um valor por KM antes de compartilhar.');
+    return;
+  }
+
+  recordValorKmRecentAddresses();
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+  const { doc, startY, pageWidth } = createValorKmPdfDoc({
+    title: 'RELATÓRIO DE VALOR KM RODADO',
+    companyName,
+    referenceText: refText
+  });
+
+  let y = startY;
+  const maxTextW = pageWidth - 36;
+
+  const addressEntries = [];
+  if (valorKmState.idaSaida.trim()) addressEntries.push({ label: 'Saída (Ida)', value: valorKmState.idaSaida.trim() });
+  if (valorKmState.idaChegada.trim()) addressEntries.push({ label: 'Chegada (Ida)', value: valorKmState.idaChegada.trim() });
+  if (kmVolta > 0 || !valorKmState.mirrorVolta) {
+    if (valorKmState.voltaSaida.trim()) addressEntries.push({ label: 'Saída (Volta)', value: valorKmState.voltaSaida.trim() });
+    if (valorKmState.voltaChegada.trim()) addressEntries.push({ label: 'Chegada (Volta)', value: valorKmState.voltaChegada.trim() });
+  }
+
+  if (addressEntries.length > 0) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(30, 64, 175);
+    doc.text('ENDEREÇO', 14, y);
+    y += 6;
+
+    doc.setFontSize(10);
+    addressEntries.forEach((entry) => {
+      const wrapped = doc.splitTextToSize(`${entry.label}: ${entry.value}`, maxTextW);
+      if (y + wrapped.length * 5.2 > 272) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(30, 41, 59);
+      doc.text(wrapped, 14, y);
+      y += wrapped.length * 5.2 + 2;
+    });
+    y += 4;
+  }
+
+  doc.setFillColor(239, 246, 255);
+  doc.roundedRect(14, y, pageWidth - 28, 16, 3, 3, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(30, 58, 138);
+  const kmSummaryParts = [];
+  if (kmIda > 0) kmSummaryParts.push(`${formatValorKmDistance(kmIda)} km ida`);
+  if (kmVolta > 0) kmSummaryParts.push(`${formatValorKmDistance(kmVolta)} km volta`);
+  kmSummaryParts.push(`Total: ${formatValorKmDistance(totalKm)} km`);
+  doc.text(kmSummaryParts.join('   |   '), pageWidth / 2, y + 10, { align: 'center' });
+  y += 22;
+
+  const rows = filledRates.map((item) => [
+    `${formatValorKmDistance(totalKm)} km × R$ ${formatValorKmDecimal(item.val, 2, 2)}`,
+    formatValorKmCurrency(item.totalValue)
+  ]);
+
+  doc.autoTable({
+    startY: y,
+    head: [['Cálculo (KM × Valor)', 'Total']],
+    body: rows,
+    theme: 'grid',
+    headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { fontStyle: 'bold', textColor: [30, 41, 59] },
+      1: { halign: 'right', fontStyle: 'bold', textColor: [5, 150, 105] }
+    },
+    styles: { font: 'helvetica', fontSize: 10.5, cellPadding: 4 }
+  });
+
+  const filename = `valor_km_rodado_${new Date().toISOString().slice(0, 10)}.pdf`;
+  shareGeneratedPdfDoc(doc, filename, 'Relatório Valor KM Rodado', 'Segue o cálculo de Valor KM Rodado.');
+}
+window.shareValorKmRodadoPdf = shareValorKmRodadoPdf;
+
+function shareValorKmRodadoImage() {
+  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
+  if (totalKm <= 0) {
+    window.alert('Informe a quilometragem (KM Ida / KM Volta) antes de compartilhar.');
+    return;
+  }
+  if (!filledRates.length) {
+    window.alert('Preencha pelo menos um valor por KM antes de compartilhar.');
+    return;
+  }
+
+  recordValorKmRecentAddresses();
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+
+  const addrEntries = [];
+  if (valorKmState.idaSaida.trim()) addrEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
+  if (valorKmState.idaChegada.trim()) addrEntries.push({ label: 'Chegada', value: valorKmState.idaChegada.trim() });
+  if (kmVolta > 0 || !valorKmState.mirrorVolta) {
+    if (valorKmState.voltaSaida.trim()) addrEntries.push({ label: 'Saída (Volta)', value: valorKmState.voltaSaida.trim() });
+    if (valorKmState.voltaChegada.trim()) addrEntries.push({ label: 'Chegada (Volta)', value: valorKmState.voltaChegada.trim() });
+  }
+
+  const infoLines = [];
+  if (kmIda > 0) infoLines.push({ left: `${formatValorKmDistance(kmIda)} km ida`, bold: false });
+  if (kmVolta > 0) infoLines.push({ left: `${formatValorKmDistance(kmVolta)} km volta`, bold: false });
+  infoLines.push({ left: `Total Percorrido`, right: `${formatValorKmDistance(totalKm)} km`, bold: true, color: '#1e40af' });
+
+  const optionRows = filledRates.map((item) => ({
+    left: `${formatValorKmDistance(totalKm)} × ${formatValorKmDecimal(item.val, 2, 2)}`,
+    right: formatValorKmCurrency(item.totalValue),
+    color: '#059669'
+  }));
+
+  const canvas = buildValorKmReportCanvas({
+    title: 'VALOR KM RODADO',
+    companyName,
+    referenceText: refText,
+    sections: addrEntries.length ? [{ heading: 'ENDEREÇO', entries: addrEntries }] : [],
+    infoLines,
+    optionRows
+  });
+
+  const filename = `valor_km_rodado_${new Date().toISOString().slice(0, 10)}.png`;
+  shareGeneratedImageCanvas(canvas, filename, 'Valor KM Rodado', 'Segue cálculo de Valor KM Rodado.');
+}
+window.shareValorKmRodadoImage = shareValorKmRodadoImage;
+
+function shareValorKmCombustivelPdf() {
+  const { totalKm, kmPerLiter, pricePerLiter, liters, totalCost } = getValorKmFuelTotals();
+  if (!(totalKm > 0 && kmPerLiter > 0 && pricePerLiter > 0)) {
+    window.alert('Preencha Total KM, KM por litro e Valor do combustível antes de compartilhar.');
+    return;
+  }
+
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+  const { doc, startY } = createValorKmPdfDoc({
+    title: 'RELATÓRIO DE VALOR COMBUSTÍVEL',
+    companyName,
+    referenceText: refText
+  });
+
+  const rows = [
+    ['Total KM', `${formatValorKmDistance(totalKm)} km`],
+    ['KM por Litro', `${formatValorKmDecimal(kmPerLiter, 1, 2)} km/L`],
+    ['Litros Estimados', `${formatValorKmDecimal(liters, 2, 2)} L`],
+    ['Valor do Combustível', `${formatValorKmCurrency(pricePerLiter)} / L`],
+    ['Fórmula', `(${formatValorKmDistance(totalKm)} ÷ ${formatValorKmDecimal(kmPerLiter, 1, 2)}) × ${formatValorKmCurrency(pricePerLiter)}`],
+    ['Valor Total do Combustível', formatValorKmCurrency(totalCost)]
+  ];
+
+  doc.autoTable({
+    startY,
+    head: [['Descrição', 'Valor']],
+    body: rows,
+    theme: 'grid',
+    headStyles: { fillColor: [30, 64, 175], textColor: [255, 255, 255], fontStyle: 'bold' },
+    columnStyles: {
+      0: { fontStyle: 'bold', textColor: [30, 41, 59] },
+      1: { halign: 'right', fontStyle: 'bold', textColor: [5, 150, 105] }
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.row.index === rows.length - 1) {
+        data.cell.styles.fillColor = [236, 253, 245];
+        data.cell.styles.textColor = [6, 95, 70];
+        data.cell.styles.fontSize = 11.5;
+      }
+    },
+    styles: { font: 'helvetica', fontSize: 10.5, cellPadding: 4.5 }
+  });
+
+  const filename = `valor_combustivel_${new Date().toISOString().slice(0, 10)}.pdf`;
+  shareGeneratedPdfDoc(doc, filename, 'Relatório Valor Combustível', 'Segue o cálculo de Valor Combustível.');
+}
+window.shareValorKmCombustivelPdf = shareValorKmCombustivelPdf;
+
+function shareValorKmCombustivelImage() {
+  const { totalKm, kmPerLiter, pricePerLiter, liters, totalCost } = getValorKmFuelTotals();
+  if (!(totalKm > 0 && kmPerLiter > 0 && pricePerLiter > 0)) {
+    window.alert('Preencha Total KM, KM por litro e Valor do combustível antes de compartilhar.');
+    return;
+  }
+
+  const companyName = getSelectedValorKmCompanyName();
+  const refText = (valorKmState.reference || '').trim();
+
+  const optionRows = [
+    { left: 'Total KM', right: `${formatValorKmDistance(totalKm)} km`, color: '#1e293b' },
+    { left: 'KM por Litro', right: `${formatValorKmDecimal(kmPerLiter, 1, 2)} km/L`, color: '#1e293b' },
+    { left: 'Litros Estimados', right: `${formatValorKmDecimal(liters, 2, 2)} L`, color: '#1e40af' },
+    { left: 'Valor do Combustível', right: `${formatValorKmCurrency(pricePerLiter)} / L`, color: '#1e293b' }
+  ];
+
+  const infoLines = [
+    {
+      left: `Cálculo: (${formatValorKmDistance(totalKm)} ÷ ${formatValorKmDecimal(kmPerLiter, 1, 2)}) × ${formatValorKmCurrency(pricePerLiter)}`,
+      bold: false,
+      color: '#475569'
+    }
+  ];
+
+  const canvas = buildValorKmReportCanvas({
+    title: 'VALOR COMBUSTÍVEL',
+    companyName,
+    referenceText: refText,
+    infoLines,
+    optionRows,
+    highlightFooter: {
+      left: 'Total Combustível',
+      right: formatValorKmCurrency(totalCost)
+    }
+  });
+
+  const filename = `valor_combustivel_${new Date().toISOString().slice(0, 10)}.png`;
+  shareGeneratedImageCanvas(canvas, filename, 'Valor Combustível', 'Segue cálculo de Valor Combustível.');
+}
+window.shareValorKmCombustivelImage = shareValorKmCombustivelImage;

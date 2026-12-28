@@ -3137,38 +3137,56 @@ class AndroidInterface(private val activity: ComponentActivity) {
         }
     }
 
-    @JavascriptInterface
-    fun sharePdf(filename: String, base64Data: String) {
+    private fun shareTempBase64File(
+        filename: String,
+        base64Data: String,
+        subDir: String,
+        mimeType: String,
+        chooserTitle: String
+    ) {
         val mainAct = activity as MainActivity
         mainAct.runOnUiThread {
             try {
-                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                val cacheDir = java.io.File(activity.cacheDir, "pdf_temp")
+                val cleanBase64 = if (base64Data.contains(",")) base64Data.substringAfter(",") else base64Data
+                val bytes = Base64.decode(cleanBase64, Base64.DEFAULT)
+                val cacheDir = java.io.File(activity.cacheDir, subDir)
                 if (!cacheDir.exists()) cacheDir.mkdirs()
-                
+
                 val file = java.io.File(cacheDir, filename)
                 file.writeBytes(bytes)
-                
+
                 val uri = androidx.core.content.FileProvider.getUriForFile(
                     activity,
                     "com.example.vistoriainicial.fileprovider",
                     file
                 )
-                
+
                 val intent = Intent().apply {
                     action = Intent.ACTION_SEND
-                    type = "application/pdf"
+                    type = mimeType
                     putExtra(Intent.EXTRA_STREAM, uri)
                     putExtra(Intent.EXTRA_SUBJECT, filename)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                
-                activity.startActivity(Intent.createChooser(intent, "Compartilhar Relatório"))
+
+                activity.startActivity(Intent.createChooser(intent, chooserTitle))
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(activity, "Erro ao compartilhar PDF: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "Erro ao compartilhar arquivo: ${e.message}", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    @JavascriptInterface
+    fun sharePdf(filename: String, base64Data: String) {
+        shareTempBase64File(filename, base64Data, "pdf_temp", "application/pdf", "Compartilhar Relatório")
+    }
+
+    @JavascriptInterface
+    fun shareImage(filename: String, base64Data: String) {
+        val lower = filename.lowercase()
+        val mime = if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) "image/jpeg" else "image/png"
+        shareTempBase64File(filename, base64Data, "img_temp", mime, "Compartilhar Imagem")
     }
 
     @JavascriptInterface
