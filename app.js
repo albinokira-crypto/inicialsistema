@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.0';
+let CURRENT_APP_VERSION = 'v2.58.1';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -16263,6 +16263,10 @@ function onValorKmAddressOrKmInput(field, rawValue) {
     if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
   }
 
+  if (field !== 'kmIda' && field !== 'kmVolta' && typeof clearValorKmRouteOptions === 'function') {
+    clearValorKmRouteOptions();
+  }
+
   renderValorKmRodadoPreview();
   renderValorKmCombustivelPreview();
   saveValorKmState();
@@ -16285,6 +16289,9 @@ function toggleValorKmMirrorVolta() {
     valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
     const fuelEl = document.getElementById('vkFuelTotalKm');
     if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+  if (typeof clearValorKmRouteOptions === 'function') {
+    clearValorKmRouteOptions();
   }
   renderValorKmRodadoPreview();
   renderValorKmCombustivelPreview();
@@ -16320,6 +16327,9 @@ function applyValorKmBaseAddress() {
     const voltaEl = document.getElementById('vkVoltaChegada');
     if (voltaEl) voltaEl.value = valorKmState.baseAddress;
   }
+  if (typeof clearValorKmRouteOptions === 'function') {
+    clearValorKmRouteOptions();
+  }
   renderValorKmRodadoPreview();
   saveValorKmState();
 }
@@ -16336,6 +16346,9 @@ function clearValorKmVoltaOnly() {
     valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
     const fuelEl = document.getElementById('vkFuelTotalKm');
     if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+  if (typeof clearValorKmRouteOptions === 'function') {
+    clearValorKmRouteOptions();
   }
   renderValorKmRodadoPreview();
   renderValorKmCombustivelPreview();
@@ -16354,6 +16367,9 @@ function resetValorKmTrip() {
   valorKmState.rates = [DEFAULT_VALOR_KM_RATE];
   if (!valorKmState.fuelTotalKmManual) {
     valorKmState.fuelTotalKm = '';
+  }
+  if (typeof clearValorKmRouteOptions === 'function') {
+    clearValorKmRouteOptions();
   }
   syncValorKmInputsFromState();
   renderValorKmRatesList();
@@ -16956,3 +16972,473 @@ function shareValorKmCombustivelImage() {
   shareGeneratedImageCanvas(canvas, filename, 'Valor Combustível', 'Segue cálculo de Valor Combustível.');
 }
 window.shareValorKmCombustivelImage = shareValorKmCombustivelImage;
+
+// ============================================================
+// CÁLCULO AUTOMÁTICO DE ROTAS E KM (OpenStreetMap + OSRM + Maps)
+// ============================================================
+let valorKmRouteResult = null;
+let valorKmRouteCalculating = false;
+const vkGeocodeCache = new Map();
+
+function clearValorKmRouteOptions() {
+  valorKmRouteResult = null;
+  const box = document.getElementById('vkRouteOptionsContainer');
+  if (box) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+  }
+}
+window.clearValorKmRouteOptions = clearValorKmRouteOptions;
+
+async function fetchJsonWithTimeout(url, timeoutMs = 6500) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const resp = await fetch(url, { signal: controller ? controller.signal : undefined });
+    if (!resp.ok) return null;
+    return await resp.json();
+  } catch (e) {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function fetchViaCepDetails(cepDigits) {
+  if (!cepDigits || cepDigits.length !== 8) return null;
+  const data = await fetchJsonWithTimeout(`https://viacep.com.br/ws/${cepDigits}/json/`, 4500);
+  if (!data || data.erro || !data.localidade) return null;
+  return {
+    logradouro: data.logradouro || '',
+    bairro: data.bairro || '',
+    localidade: data.localidade || '',
+    uf: data.uf || ''
+  };
+}
+
+function buildBrazilianAddressVariants(rawAddr, viaCep = null) {
+  const cleanSpaces = String(rawAddr || '').replace(/\s+/g, ' ').trim();
+  const noCep = cleanSpaces.replace(/\b\d{5}-?\d{3}\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const rawParts = noCep.split(/\s*,\s*|\s+-\s+/).map((p) => p.trim()).filter(Boolean);
+
+  const stripNoise = (s) => s
+    .replace(/\b(fundos|frente|casa\s*\w*|ap(?:to)?\.?\s*\w*|bl(?:oco)?\.?\s*\w*|sala\s*\w*|loja\s*\w*|lote\s*\w*|qd\.?\s*\w*|quadra\s*\w*|subsolo|t[eé]rreo|andar\s*\w*)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const parts = rawParts.map(stripNoise).filter(Boolean);
+  const nonNumParts = parts.filter((p) => !/^\d+[a-zA-Z]?$/.test(p));
+
+  let cityHint = '';
+  let stateHint = '';
+  if (viaCep && viaCep.localidade) {
+    cityHint = viaCep.localidade;
+    stateHint = viaCep.uf || '';
+  } else if (nonNumParts.length >= 2 && /^[A-Z]{2}$/i.test(nonNumParts[nonNumParts.length - 1])) {
+    stateHint = nonNumParts[nonNumParts.length - 1].toUpperCase();
+    cityHint = nonNumParts[nonNumParts.length - 2];
+  } else if (nonNumParts.length >= 1) {
+    cityHint = nonNumParts[nonNumParts.length - 1];
+  }
+
+  const cityStateStr = [cityHint, stateHint].filter(Boolean).join(', ');
+  const seen = new Set();
+  const variants = [];
+
+  const pushVariant = (q, precision) => {
+    const cleaned = String(q || '').replace(/,\s*,+/g, ',').replace(/\s+/g, ' ').trim();
+    const norm = normalizeSearchText(cleaned);
+    if (!cleaned || !norm || seen.has(norm)) return;
+    seen.add(norm);
+    variants.push({ q: cleaned, precision });
+  };
+
+  if (parts.length >= 2) {
+    pushVariant(`${parts.join(', ')}, Brasil`, 'exact');
+  }
+  if (nonNumParts.length >= 2) {
+    pushVariant(`${nonNumParts.join(', ')}, Brasil`, 'street');
+  }
+  if (nonNumParts.length >= 2 && cityStateStr) {
+    pushVariant(`${nonNumParts[0]}, ${cityStateStr}, Brasil`, 'street');
+  }
+  if (viaCep && viaCep.logradouro) {
+    const vcFull = [viaCep.logradouro, viaCep.bairro, viaCep.localidade, viaCep.uf, 'Brasil'].filter(Boolean).join(', ');
+    pushVariant(vcFull, 'street');
+  }
+  if (nonNumParts.length >= 3) {
+    pushVariant(`${nonNumParts.slice(1).join(', ')}, Brasil`, 'area');
+  }
+  if (nonNumParts.length >= 3 && cityStateStr) {
+    pushVariant(`${nonNumParts[nonNumParts.length - 2]}, ${cityStateStr}, Brasil`, 'area');
+  }
+  if (viaCep && viaCep.bairro) {
+    pushVariant(`${viaCep.bairro}, ${viaCep.localidade}, ${viaCep.uf}, Brasil`, 'area');
+  }
+  if (cityStateStr) {
+    pushVariant(`${cityStateStr}, Brasil`, 'city');
+  } else if (cleanSpaces) {
+    pushVariant(`${cleanSpaces}, Brasil`, 'city');
+  }
+
+  return {
+    variants,
+    expectedCityNorm: normalizeSearchText(cityHint)
+  };
+}
+
+function matchesExpectedBrazilianCity(haystackText, expectedCityNorm) {
+  if (!expectedCityNorm || expectedCityNorm.length < 3) return true;
+  const norm = normalizeSearchText(haystackText);
+  if (norm.includes(expectedCityNorm)) return true;
+  const words = expectedCityNorm.split(/\s+/).filter((w) => w.length >= 4);
+  return words.length > 0 && words.every((w) => norm.includes(w));
+}
+
+async function geocodeWithPhotonAndNominatim(query, expectedCityNorm, precision) {
+  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5`;
+  const photonData = await fetchJsonWithTimeout(photonUrl, 6000);
+  if (photonData && Array.isArray(photonData.features)) {
+    for (const feat of photonData.features) {
+      const coords = feat && feat.geometry && Array.isArray(feat.geometry.coordinates) ? feat.geometry.coordinates : null;
+      const p = (feat && feat.properties) || {};
+      if (!coords || coords.length < 2) continue;
+      const countryNorm = normalizeSearchText(p.country || '');
+      const isBr = p.countrycode === 'BR' || countryNorm === 'brazil' || countryNorm === 'brasil';
+      if (!isBr) continue;
+
+      const haystack = [p.name, p.street, p.district, p.locality, p.city, p.town, p.village, p.county, p.state]
+        .filter(Boolean)
+        .join(' ');
+      if (!matchesExpectedBrazilianCity(haystack, expectedCityNorm)) continue;
+
+      const parts = [p.street || p.name, p.district || p.locality, p.city || p.town || p.county, p.state]
+        .map((v) => (v ? String(v).trim() : ''))
+        .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+
+      return {
+        lat: Number(coords[1]),
+        lon: Number(coords[0]),
+        displayLabel: parts.join(', ') || query.replace(/,\s*Brasil$/i, ''),
+        precision
+      };
+    }
+  }
+
+  const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=br&addressdetails=1&limit=4&q=${encodeURIComponent(query)}`;
+  const nomData = await fetchJsonWithTimeout(nomUrl, 6000);
+  if (Array.isArray(nomData)) {
+    for (const item of nomData) {
+      if (!item || !item.lat || !item.lon) continue;
+      if (!matchesExpectedBrazilianCity(item.display_name || '', expectedCityNorm)) continue;
+      const shortParts = String(item.display_name || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      return {
+        lat: Number(item.lat),
+        lon: Number(item.lon),
+        displayLabel: shortParts.join(', ') || query.replace(/,\s*Brasil$/i, ''),
+        precision
+      };
+    }
+  }
+
+  return null;
+}
+
+async function geocodeBrazilianAddress(rawAddr) {
+  const cacheKey = normalizeSearchText(rawAddr);
+  if (!cacheKey) return null;
+  if (vkGeocodeCache.has(cacheKey)) {
+    return vkGeocodeCache.get(cacheKey);
+  }
+
+  const cepMatch = String(rawAddr || '').match(/\b(\d{5})-?(\d{3})\b/);
+  const viaCep = cepMatch ? await fetchViaCepDetails(`${cepMatch[1]}${cepMatch[2]}`) : null;
+  const { variants, expectedCityNorm } = buildBrazilianAddressVariants(rawAddr, viaCep);
+
+  for (const variant of variants) {
+    const found = await geocodeWithPhotonAndNominatim(variant.q, expectedCityNorm, variant.precision);
+    if (found && Number.isFinite(found.lat) && Number.isFinite(found.lon)) {
+      vkGeocodeCache.set(cacheKey, found);
+      return found;
+    }
+  }
+
+  return null;
+}
+
+function formatOsrmDuration(seconds) {
+  const totalMin = Math.max(1, Math.round((Number(seconds) || 0) / 60));
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h}h ${m}min` : `${h}h`;
+}
+
+async function fetchOsrmRouteAlternatives(fromCoord, toCoord) {
+  if (!fromCoord || !toCoord) return [];
+  const url = `https://router.project-osrm.org/route/v1/driving/${fromCoord.lon},${fromCoord.lat};${toCoord.lon},${toCoord.lat}?overview=false&alternatives=3&steps=false`;
+  const data = await fetchJsonWithTimeout(url, 8000);
+  if (!data || data.code !== 'Ok' || !Array.isArray(data.routes)) return [];
+
+  const parsed = [];
+  data.routes.forEach((route) => {
+    const km = Math.max(0.1, Math.round((Number(route.distance || 0) / 1000) * 10) / 10);
+    const durationText = formatOsrmDuration(route.duration);
+    const summaryRaw = route.legs && route.legs[0] && route.legs[0].summary ? String(route.legs[0].summary).trim() : '';
+    const isDuplicate = parsed.some((p) => Math.abs(p.km - km) < 0.2 && p.summary === summaryRaw);
+    if (!isDuplicate) {
+      parsed.push({ km, durationText, summary: summaryRaw });
+    }
+  });
+
+  return parsed.slice(0, 3);
+}
+
+function formatPrecisionBadge(precision) {
+  if (precision === 'area') return 'aprox. bairro';
+  if (precision === 'city') return 'aprox. cidade';
+  return '';
+}
+
+function applySelectedValorKmRouteOption() {
+  if (!valorKmRouteResult || !valorKmRouteResult.idaRoutes.length) return;
+  const idaIdx = Math.min(valorKmRouteResult.selectedIdaIdx || 0, valorKmRouteResult.idaRoutes.length - 1);
+  const chosenIda = valorKmRouteResult.idaRoutes[idaIdx];
+  valorKmState.kmIda = formatValorKmDistance(chosenIda.km);
+
+  if (valorKmRouteResult.mirrored) {
+    valorKmState.kmVolta = valorKmState.kmIda;
+  } else if (valorKmRouteResult.hasVoltaCustom && valorKmRouteResult.voltaRoutes.length > 0) {
+    const voltaIdx = Math.min(valorKmRouteResult.selectedVoltaIdx || 0, valorKmRouteResult.voltaRoutes.length - 1);
+    valorKmState.kmVolta = formatValorKmDistance(valorKmRouteResult.voltaRoutes[voltaIdx].km);
+  } else if (!valorKmState.voltaSaida.trim() && !valorKmState.voltaChegada.trim()) {
+    valorKmState.kmVolta = '0';
+  }
+
+  const kmIdaInput = document.getElementById('vkKmIda');
+  const kmVoltaInput = document.getElementById('vkKmVolta');
+  if (kmIdaInput) kmIdaInput.value = valorKmState.kmIda;
+  if (kmVoltaInput) kmVoltaInput.value = valorKmState.kmVolta;
+
+  if (!valorKmState.fuelTotalKmManual) {
+    const { totalKm } = getValorKmTripTotals();
+    valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+    const fuelEl = document.getElementById('vkFuelTotalKm');
+    if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+  }
+
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+
+function renderValorKmRouteOptions() {
+  const box = document.getElementById('vkRouteOptionsContainer');
+  if (!box) return;
+  if (!valorKmRouteResult) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+
+  const r = valorKmRouteResult;
+  const fromBadge = formatPrecisionBadge(r.idaFrom.precision);
+  const toBadge = formatPrecisionBadge(r.idaTo.precision);
+  const hasApprox = Boolean(fromBadge || toBadge);
+
+  const renderCards = (routes, selectedIdx, legName, isMirrored) => routes.map((opt, idx) => {
+    const isSel = idx === selectedIdx;
+    const roadTxt = opt.summary ? `via ${opt.summary}` : 'Trajeto principal';
+    const kmBadge = isMirrored
+      ? `${formatValorKmDistance(opt.km * 2)} km total`
+      : `${formatValorKmDistance(opt.km)} km`;
+    const subDetail = isMirrored
+      ? `${formatValorKmDistance(opt.km)} km ida + ${formatValorKmDistance(opt.km)} km volta • ${opt.durationText} cada trecho`
+      : `${roadTxt} • ~${opt.durationText}`;
+
+    return `
+      <button type="button" class="valor-km-route-card${isSel ? ' is-selected' : ''}" onclick="selectValorKmRouteOption('${legName}', ${idx})">
+        <div class="valor-km-route-card-main">
+          <div class="valor-km-route-card-title">${isSel ? '✓ ' : ''}Rota ${idx + 1}${opt.summary ? ` · ${escapeHtml(opt.summary)}` : ''}</div>
+          <div class="valor-km-route-card-sub">${escapeHtml(subDetail)}</div>
+        </div>
+        <span class="valor-km-route-km-badge">${escapeHtml(kmBadge)}</span>
+      </button>
+    `;
+  }).join('');
+
+  let html = `
+    <div class="valor-km-routes-header">
+      <span style="font-size: 0.80rem; font-weight: 800; color: #1e40af;">🧭 Opções de Trajeto Encontradas</span>
+      <button type="button" class="compact-suggestions-close" onclick="clearValorKmRouteOptions()" aria-label="Fechar opções">✕</button>
+    </div>
+    <div class="valor-km-routes-points">
+      <div><b>Saída:</b> ${escapeHtml(r.idaFrom.displayLabel)}${fromBadge ? ` <i>(${fromBadge})</i>` : ''}</div>
+      <div><b>Chegada:</b> ${escapeHtml(r.idaTo.displayLabel)}${toBadge ? ` <i>(${toBadge})</i>` : ''}</div>
+    </div>
+  `;
+
+  if (hasApprox) {
+    html += `<div class="valor-km-routes-warning">⚠️ Um dos pontos foi localizado pelo bairro/cidade. Toque em "Abrir no Maps" se quiser conferir o número exato.</div>`;
+  }
+
+  html += `<div class="valor-km-route-section-label">${r.mirrored ? 'Ida + Volta (Espelhado)' : 'Trajeto de Ida'}</div>`;
+  html += `<div class="valor-km-route-list">${renderCards(r.idaRoutes, r.selectedIdaIdx, 'ida', r.mirrored)}</div>`;
+
+  if (r.hasVoltaCustom && r.voltaRoutes.length > 0) {
+    html += `<div class="valor-km-route-section-label" style="margin-top: 10px;">Trajeto de Volta</div>`;
+    html += `<div class="valor-km-route-list">${renderCards(r.voltaRoutes, r.selectedVoltaIdx, 'volta', false)}</div>`;
+  }
+
+  box.innerHTML = html;
+  box.style.display = 'block';
+}
+
+function selectValorKmRouteOption(legName, idx) {
+  if (!valorKmRouteResult) return;
+  if (legName === 'volta') {
+    valorKmRouteResult.selectedVoltaIdx = idx;
+  } else {
+    valorKmRouteResult.selectedIdaIdx = idx;
+  }
+  applySelectedValorKmRouteOption();
+  renderValorKmRouteOptions();
+}
+window.selectValorKmRouteOption = selectValorKmRouteOption;
+
+async function calculateValorKmRoutes() {
+  if (valorKmRouteCalculating) return;
+  const origem = (valorKmState.idaSaida || '').trim();
+  const destino = (valorKmState.idaChegada || '').trim();
+
+  if (!origem || !destino) {
+    window.alert('Preencha os endereços de Saída e Chegada da Ida antes de calcular as rotas.');
+    return;
+  }
+
+  recordValorKmRecentAddresses();
+  const btn = document.getElementById('vkCalcRoutesBtn');
+  const box = document.getElementById('vkRouteOptionsContainer');
+  valorKmRouteCalculating = true;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Calculando rotas...';
+  }
+  if (box) {
+    box.style.display = 'block';
+    box.innerHTML = `<div style="font-size: 0.80rem; font-weight: 700; color: #1e40af; text-align: center; padding: 8px 0;">⏳ Localizando endereços e buscando opções de trajeto...</div>`;
+  }
+
+  try {
+    const [idaFrom, idaTo] = await Promise.all([
+      geocodeBrazilianAddress(origem),
+      geocodeBrazilianAddress(destino)
+    ]);
+
+    if (!idaFrom || !idaTo) {
+      const missingLabel = !idaFrom && !idaTo ? 'Saída e Chegada' : (!idaFrom ? 'Saída' : 'Chegada');
+      if (box) {
+        box.innerHTML = `
+          <div class="valor-km-routes-warning" style="margin: 0;">
+            Não foi possível localizar o endereço de <b>${missingLabel}</b> no mapa gratuito (verifique a internet ou informe cidade/estado/CEP). Você também pode usar <b>Abrir no Maps</b> ou digitar o KM manualmente.
+          </div>
+        `;
+      }
+      return;
+    }
+
+    const idaRoutes = await fetchOsrmRouteAlternatives(idaFrom, idaTo);
+    if (!idaRoutes.length) {
+      if (box) {
+        box.innerHTML = `
+          <div class="valor-km-routes-warning" style="margin: 0;">
+            Não foi possível calcular o trajeto rodoviário entre esses pontos agora. Tente conferir pelo botão <b>Abrir no Maps</b> ou preencher o KM manualmente.
+          </div>
+        `;
+      }
+      return;
+    }
+
+    let voltaFrom = null;
+    let voltaTo = null;
+    let voltaRoutes = [];
+    const hasCustomVolta = !valorKmState.mirrorVolta &&
+      Boolean((valorKmState.voltaSaida || '').trim()) &&
+      Boolean((valorKmState.voltaChegada || '').trim());
+
+    if (hasCustomVolta) {
+      const vOrigem = valorKmState.voltaSaida.trim();
+      const vDestino = valorKmState.voltaChegada.trim();
+      [voltaFrom, voltaTo] = await Promise.all([
+        geocodeBrazilianAddress(vOrigem),
+        geocodeBrazilianAddress(vDestino)
+      ]);
+      if (voltaFrom && voltaTo) {
+        voltaRoutes = await fetchOsrmRouteAlternatives(voltaFrom, voltaTo);
+      }
+    }
+
+    valorKmRouteResult = {
+      mirrored: Boolean(valorKmState.mirrorVolta),
+      hasVoltaCustom: Boolean(hasCustomVolta && voltaRoutes.length > 0),
+      idaFrom,
+      idaTo,
+      idaRoutes,
+      selectedIdaIdx: 0,
+      voltaFrom,
+      voltaTo,
+      voltaRoutes,
+      selectedVoltaIdx: 0
+    };
+
+    applySelectedValorKmRouteOption();
+    renderValorKmRouteOptions();
+  } catch (err) {
+    console.error('Erro ao calcular rotas Valor KM:', err);
+    if (box) {
+      box.innerHTML = `<div class="valor-km-routes-warning" style="margin: 0;">Erro ao consultar rotas. Verifique sua conexão com a internet ou informe o KM manualmente.</div>`;
+    }
+  } finally {
+    valorKmRouteCalculating = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🧭 Calcular Opções de Trajeto';
+    }
+  }
+}
+window.calculateValorKmRoutes = calculateValorKmRoutes;
+
+function openValorKmInGoogleMaps() {
+  const origem = (valorKmState.idaSaida || valorKmState.voltaSaida || '').trim();
+  const destinoIda = (valorKmState.idaChegada || '').trim();
+  const destinoVolta = (valorKmState.voltaChegada || '').trim();
+
+  if (!origem || !destinoIda) {
+    window.alert('Preencha pelo menos os endereços de Saída e Chegada da Ida para abrir a rota no Google Maps.');
+    return;
+  }
+
+  let mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origem)}`;
+  const hasDifferentReturnDest = !valorKmState.mirrorVolta &&
+    destinoVolta &&
+    normalizeSearchText(destinoVolta) !== normalizeSearchText(origem) &&
+    normalizeSearchText(destinoVolta) !== normalizeSearchText(destinoIda);
+
+  if (hasDifferentReturnDest) {
+    mapsUrl += `&waypoints=${encodeURIComponent(destinoIda)}&destination=${encodeURIComponent(destinoVolta)}`;
+  } else {
+    mapsUrl += `&destination=${encodeURIComponent(destinoIda)}`;
+  }
+  mapsUrl += '&travelmode=driving';
+
+  if (window.AndroidInterface && typeof window.AndroidInterface.openExternalUrl === 'function') {
+    window.AndroidInterface.openExternalUrl(mapsUrl);
+  } else {
+    window.open(mapsUrl, '_blank', 'noopener');
+  }
+}
+window.openValorKmInGoogleMaps = openValorKmInGoogleMaps;

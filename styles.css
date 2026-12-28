@@ -3229,3 +3229,166 @@ body.modal-scroll-locked {
     grid-template-columns: 1fr;
   }
 }
+
+.valor-km-route-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.valor-km-calc-route-btn {
+  background: #1d4ed8;
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 10px;
+  font-size: 0.80rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.valor-km-calc-route-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.valor-km-gmaps-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 10px 8px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.valor-km-routes-box {
+  margin-top: 10px;
+  background: #ffffff;
+  border: 1.5px solid #bfdbfe;
+  border-radius: 11px;
+  padding: 10px;
+  box-sizing: border-box;
+}
+
+.valor-km-routes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.valor-km-routes-points {
+  font-size: 0.74rem;
+  color: #475569;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+
+.valor-km-routes-warning {
+  font-size: 0.72rem;
+  color: #b45309;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 7px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.valor-km-route-section-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #1e40af;
+  text-transform: uppercase;
+  margin: 6px 0 5px;
+}
+
+.valor-km-route-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.valor-km-route-card {
+  width: 100%;
+  text-align: left;
+  background: #f8fafc;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.valor-km-route-card.is-selected {
+  background: #eff6ff;
+  border-color: #2563eb;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.18);
+}
+
+.valor-km-route-card-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.valor-km-route-card-title {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.valor-km-route-card-sub {
+  font-size: 0.73rem;
+  color: #475569;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.valor-km-route-km-badge {
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 0.80rem;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.valor-km-route-card.is-selected .valor-km-route-km-badge {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+@media (max-width: 420px) {
+  .valor-km-route-actions {
+    grid-template-columns: 1fr;
+  }
+}

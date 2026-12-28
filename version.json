@@ -1,7 +1,7 @@
 {
-  "version": "2.58.0",
-  "versionCode": 2580,
-  "updatedAt": "2026-12-28T20:40:00.000Z",
-  "buildDate": "2026-12-28T20:40:00.000Z",
-  "changelog": "Adiciona aba Valor KM na tela inicial com sub-abas Valor KM Rodado e Valor Combustivel e compartilhamento em PDF e Imagem. v2.58.0."
+  "version": "2.58.1",
+  "versionCode": 2581,
+  "updatedAt": "2026-12-28T20:55:00.000Z",
+  "buildDate": "2026-12-28T20:55:00.000Z",
+  "changelog": "Adiciona calculo automatico de opcoes de trajeto em KM a partir dos enderecos (Ida e Volta) e atalho para abrir a rota no Google Maps. v2.58.1."
 }
