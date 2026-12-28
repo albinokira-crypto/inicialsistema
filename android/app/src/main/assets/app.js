@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.2';
+let CURRENT_APP_VERSION = 'v2.58.3';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -5542,9 +5542,11 @@ const SUGGESTION_FIELD_CONFIGS = {
     IGNORED_RADIO_SUGGESTION_VALUES
   ),
   vkAddress: {
-    ...makeTextSuggestionConfig('Endereços Salvos', [], () => [], IGNORED_COMMON_SUGGESTION_VALUES),
-    minLength: 4,
-    maxItems: 8,
+    ...makeTextSuggestionConfig('Endereços', [], () => [], IGNORED_COMMON_SUGGESTION_VALUES),
+    isVerticalList: true,
+    minLength: 2,
+    maxItems: 5,
+    matchCandidate: (entry, query) => matchesUnifiedQuery(query, [entry.label]),
     getDynamicItems: () => (typeof getValorKmAddressCandidates === 'function' ? getValorKmAddressCandidates() : [])
   }
 };
@@ -5724,6 +5726,25 @@ function renderCompactSuggestions(input, mode = 'input') {
 
   closeAllCompactSuggestions(scope);
 
+  if (fieldType === 'vkAddress') {
+    const savedSuggestions = getCompactFieldSuggestions(fieldType, input.value, mode);
+    const rawTrim = String(input.value || '').trim();
+    const normQuery = normalizeSearchText(rawTrim);
+    const cachedOnline = (typeof vkLiveAddrSuggestionsCache !== 'undefined' && normQuery)
+      ? (vkLiveAddrSuggestionsCache.get(normQuery) || null)
+      : null;
+    const canSearchOnline = rawTrim.length >= 3 && !(mode === 'focus' && typeof vkGeocodeCache !== 'undefined' && vkGeocodeCache.has(normQuery));
+    const needsOnline = canSearchOnline && cachedOnline === null;
+
+    if (typeof renderValorKmAddressDropdown === 'function') {
+      renderValorKmAddressDropdown(input, savedSuggestions, cachedOnline || [], needsOnline);
+    }
+    if (needsOnline && typeof scheduleLiveValorKmAddressSearch === 'function') {
+      scheduleLiveValorKmAddressSearch(input, rawTrim);
+    }
+    return;
+  }
+
   const suggestions = getCompactFieldSuggestions(fieldType, input.value, mode);
   const curKey = cfg.normalizeKey(input.value || '');
 
@@ -5792,6 +5813,18 @@ function selectCompactSuggestion(btn) {
   if (input.dataset.suggestType === 'bateria') {
     updateBateriaButtonsUI(input.closest('.form-toggle-field'), finalVal);
   } else if (input.dataset.suggestType === 'vkAddress') {
+    if (btn.dataset.lat && btn.dataset.lon && typeof vkGeocodeCache !== 'undefined') {
+      const latNum = Number(btn.dataset.lat);
+      const lonNum = Number(btn.dataset.lon);
+      if (Number.isFinite(latNum) && Number.isFinite(lonNum)) {
+        vkGeocodeCache.set(normalizeSearchText(finalVal), {
+          lat: latNum,
+          lon: lonNum,
+          displayLabel: finalVal,
+          precision: btn.dataset.precision || 'exact'
+        });
+      }
+    }
     const vkAddressMap = {
       vkIdaSaida: 'idaSaida',
       vkIdaChegada: 'idaChegada',
@@ -17068,7 +17101,7 @@ function buildBrazilianAddressVariants(rawAddr, viaCep = null) {
   } else if (nonNumParts.length >= 2 && /^[A-Z]{2}$/i.test(nonNumParts[nonNumParts.length - 1])) {
     stateHint = nonNumParts[nonNumParts.length - 1].toUpperCase();
     cityHint = nonNumParts[nonNumParts.length - 2];
-  } else if (nonNumParts.length >= 1) {
+  } else if (nonNumParts.length >= 2) {
     cityHint = nonNumParts[nonNumParts.length - 1];
   }
 
@@ -17473,3 +17506,218 @@ function openValorKmInGoogleMaps() {
   }
 }
 window.openValorKmInGoogleMaps = openValorKmInGoogleMaps;
+
+// Pesquisa de endereços em tempo real ao digitar (sem exigir CEP)
+const vkLiveAddrSuggestionsCache = new Map();
+let vkLiveAddrTimer = null;
+let vkLiveAddrSearchSeq = 0;
+
+function formatPhotonAddressHit(feat) {
+  const coords = feat && feat.geometry && Array.isArray(feat.geometry.coordinates) ? feat.geometry.coordinates : null;
+  const p = (feat && feat.properties) || {};
+  if (!coords || coords.length < 2) return null;
+
+  const countryNorm = normalizeSearchText(p.country || '');
+  const isBr = p.countrycode === 'BR' || countryNorm === 'brazil' || countryNorm === 'brasil';
+  if (!isBr) return null;
+
+  const streetPart = [p.street || p.name, p.housenumber].filter(Boolean).join(', ');
+  const areaPart = p.district || p.locality || '';
+  const cityPart = p.city || p.town || p.village || p.county || '';
+  const statePart = p.state || '';
+
+  const labelParts = [streetPart, areaPart, cityPart, statePart]
+    .map((v) => (v ? String(v).trim() : ''))
+    .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  if (!labelParts.length) return null;
+
+  const title = streetPart || areaPart || cityPart;
+  const subtitleParts = [streetPart ? areaPart : '', streetPart || areaPart ? cityPart : '', statePart]
+    .filter((v, idx, arr) => v && v !== title && arr.indexOf(v) === idx);
+
+  return {
+    title,
+    subtitle: subtitleParts.join(' · '),
+    fullLabel: labelParts.join(', '),
+    lat: Number(coords[1]),
+    lon: Number(coords[0]),
+    precision: p.street ? 'street' : (areaPart ? 'area' : 'city'),
+    source: 'map'
+  };
+}
+
+async function fetchLiveBrazilianAddressSuggestions(rawQuery) {
+  const cleanRaw = String(rawQuery || '')
+    .replace(/\b(fundos|frente|casa\s*\w*|ap(?:to)?\.?\s*\w*|bl(?:oco)?\.?\s*\w*|sala\s*\w*|loja\s*\w*)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanRaw || cleanRaw.length < 3) return [];
+
+  const cepMatch = cleanRaw.match(/\b(\d{5})-?(\d{3})\b/);
+  let searchQuery = cleanRaw;
+  if (cepMatch) {
+    const viaCep = await fetchViaCepDetails(`${cepMatch[1]}${cepMatch[2]}`);
+    if (viaCep && viaCep.localidade) {
+      const vcText = [viaCep.logradouro, viaCep.bairro, viaCep.localidade, viaCep.uf].filter(Boolean).join(', ');
+      if (vcText) searchQuery = vcText;
+    }
+  }
+
+  const queryWithCountry = /brasil/i.test(searchQuery) ? searchQuery : `${searchQuery}, Brasil`;
+  const results = [];
+  const seenLabels = new Set();
+
+  const pushHit = (hit) => {
+    if (!hit || !hit.fullLabel || !Number.isFinite(hit.lat) || !Number.isFinite(hit.lon)) return;
+    const key = normalizeSearchText(hit.fullLabel);
+    if (!key || seenLabels.has(key)) return;
+    seenLabels.add(key);
+    results.push(hit);
+  };
+
+  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(queryWithCountry)}&lat=-22.7&lon=-43.2&limit=10`;
+  const photonData = await fetchJsonWithTimeout(photonUrl, 5500);
+  if (photonData && Array.isArray(photonData.features)) {
+    photonData.features.forEach((feat) => pushHit(formatPhotonAddressHit(feat)));
+  }
+
+  if (results.length === 0) {
+    const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=br&addressdetails=1&limit=5&q=${encodeURIComponent(searchQuery)}`;
+    const nomData = await fetchJsonWithTimeout(nomUrl, 5500);
+    if (Array.isArray(nomData)) {
+      nomData.forEach((item) => {
+        if (!item || !item.lat || !item.lon) return;
+        const addr = item.address || {};
+        const road = addr.road || addr.pedestrian || addr.residential || addr.neighbourhood || addr.suburb || '';
+        const num = addr.house_number || '';
+        const streetPart = [road, num].filter(Boolean).join(', ');
+        const areaPart = addr.suburb || addr.neighbourhood || '';
+        const cityPart = addr.city || addr.town || addr.village || addr.municipality || '';
+        const statePart = addr.state || '';
+        const fullParts = [streetPart, areaPart, cityPart, statePart]
+          .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+        const fullLabel = fullParts.length
+          ? fullParts.join(', ')
+          : String(item.display_name || '').split(',').slice(0, 3).map((s) => s.trim()).filter(Boolean).join(', ');
+        const title = streetPart || areaPart || cityPart || fullLabel;
+        const subParts = [streetPart ? areaPart : '', cityPart, statePart]
+          .filter((v, idx, arr) => v && v !== title && arr.indexOf(v) === idx);
+        pushHit({
+          title,
+          subtitle: subParts.join(' · '),
+          fullLabel,
+          lat: Number(item.lat),
+          lon: Number(item.lon),
+          precision: road ? 'street' : 'area',
+          source: 'map'
+        });
+      });
+    }
+  }
+
+  return results.slice(0, 5);
+}
+
+function renderValorKmAddressDropdown(input, savedSuggestions = [], onlineHits = [], isLoading = false) {
+  if (!input) return;
+  const scope = input.closest('.compact-suggest-scope');
+  const dropdown = scope ? scope.querySelector('.compact-suggestions-dropdown') : null;
+  if (!dropdown) return;
+
+  const combined = [];
+  const seen = new Set();
+
+  (savedSuggestions || []).forEach((s) => {
+    const label = s && s.label ? String(s.label).trim() : '';
+    const key = normalizeSearchText(label);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    combined.push({
+      title: label,
+      subtitle: 'Endereço salvo',
+      fullLabel: label,
+      lat: '',
+      lon: '',
+      precision: '',
+      source: 'saved'
+    });
+  });
+
+  (onlineHits || []).forEach((hit) => {
+    const key = normalizeSearchText(hit.fullLabel);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    combined.push(hit);
+  });
+
+  if (!combined.length && !isLoading) {
+    dropdown.style.display = 'none';
+    dropdown.innerHTML = '';
+    return;
+  }
+
+  dropdown.dataset.suggestType = 'vkAddress';
+  dropdown.dataset.targetInputId = input.id || '';
+  dropdown.dataset.targetInputName = input.name || '';
+
+  const rowsHtml = combined.slice(0, 7).map((item) => {
+    const isSaved = item.source === 'saved';
+    const icon = isSaved ? '🏠' : '📍';
+    return `
+      <button type="button" class="vk-address-suggest-item${isSaved ? ' is-saved' : ''}"
+        data-value="${escapeHtml(item.fullLabel)}"
+        data-lat="${item.lat !== '' ? escapeHtml(String(item.lat)) : ''}"
+        data-lon="${item.lon !== '' ? escapeHtml(String(item.lon)) : ''}"
+        data-precision="${escapeHtml(item.precision || '')}"
+        onclick="selectCompactSuggestion(this)">
+        <span style="font-size: 0.85rem; line-height: 1.2; flex-shrink: 0;">${icon}</span>
+        <span style="min-width: 0; flex: 1;">
+          <div class="vk-address-suggest-main">${escapeHtml(item.title)}</div>
+          ${item.subtitle ? `<div class="vk-address-suggest-sub">${escapeHtml(item.subtitle)}</div>` : ''}
+        </span>
+      </button>
+    `;
+  }).join('');
+
+  const headerText = isLoading ? '🔎 Buscando endereços...' : '📍 Sugestões de endereço';
+  const loadingRow = isLoading && !combined.length
+    ? `<div style="padding: 8px 6px; font-size: 0.78rem; color: #64748b; text-align: center;">Pesquisando no mapa...</div>`
+    : '';
+
+  dropdown.innerHTML = `
+    <div class="compact-suggestions-header">
+      <span>${headerText}</span>
+      <button type="button" class="compact-suggestions-close" onclick="closeCompactSuggestions(this, event)" aria-label="Fechar sugestões">✕</button>
+    </div>
+    <div class="vk-address-suggest-list">${rowsHtml}${loadingRow}</div>
+  `;
+  dropdown.style.display = 'block';
+}
+window.renderValorKmAddressDropdown = renderValorKmAddressDropdown;
+
+function scheduleLiveValorKmAddressSearch(input, rawQuery) {
+  if (!input) return;
+  if (vkLiveAddrTimer) clearTimeout(vkLiveAddrTimer);
+  const queryStr = String(rawQuery || '').trim();
+  const normKey = normalizeSearchText(queryStr);
+  if (!normKey || queryStr.length < 3) return;
+
+  vkLiveAddrSearchSeq += 1;
+  const reqId = vkLiveAddrSearchSeq;
+
+  vkLiveAddrTimer = setTimeout(async () => {
+    try {
+      const hits = await fetchLiveBrazilianAddressSuggestions(queryStr);
+      vkLiveAddrSuggestionsCache.set(normKey, hits);
+      if (reqId !== vkLiveAddrSearchSeq) return;
+      if (document.activeElement !== input) return;
+
+      const curNorm = normalizeSearchText(input.value || '');
+      if (curNorm !== normKey) return;
+
+      const savedNow = getCompactFieldSuggestions('vkAddress', input.value, 'input');
+      renderValorKmAddressDropdown(input, savedNow, hits, false);
+    } catch (e) {}
+  }, 380);
+}
+window.scheduleLiveValorKmAddressSearch = scheduleLiveValorKmAddressSearch;

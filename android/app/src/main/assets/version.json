@@ -1,7 +1,7 @@
 {
-  "version": "2.58.2",
-  "versionCode": 2582,
-  "updatedAt": "2026-12-28T21:05:00.000Z",
-  "buildDate": "2026-12-28T21:05:00.000Z",
-  "changelog": "Renomeia campo para Placa com hifen automatico apos 3 letras e remove placeholders de exemplo dos campos de endereco na aba Valor KM. v2.58.2."
+  "version": "2.58.3",
+  "versionCode": 2583,
+  "updatedAt": "2026-12-28T21:18:00.000Z",
+  "buildDate": "2026-12-28T21:18:00.000Z",
+  "changelog": "Adiciona pesquisa de enderecos em tempo real enquanto digita (sem exigir CEP) na aba Valor KM. v2.58.3."
 }
