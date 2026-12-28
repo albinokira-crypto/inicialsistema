@@ -1,7 +1,7 @@
 {
-  "version": "2.58.3",
-  "versionCode": 2583,
-  "updatedAt": "2026-12-28T21:18:00.000Z",
-  "buildDate": "2026-12-28T21:18:00.000Z",
-  "changelog": "Adiciona pesquisa de enderecos em tempo real enquanto digita (sem exigir CEP) na aba Valor KM. v2.58.3."
+  "version": "2.58.4",
+  "versionCode": 2584,
+  "updatedAt": "2026-12-28T21:25:00.000Z",
+  "buildDate": "2026-12-28T21:25:00.000Z",
+  "changelog": "Corrige busca de enderecos e calculo de rotas usando ArcGIS Brasil + Valhalla com ate 3 opcoes reais de rodovia e fallback OSRM/Nominatim. v2.58.4."
 }

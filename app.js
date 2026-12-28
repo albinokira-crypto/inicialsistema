@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.3';
+let CURRENT_APP_VERSION = 'v2.58.4';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -17159,38 +17159,70 @@ function matchesExpectedBrazilianCity(haystackText, expectedCityNorm) {
   return words.length > 0 && words.every((w) => norm.includes(w));
 }
 
-async function geocodeWithPhotonAndNominatim(query, expectedCityNorm, precision) {
-  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=5`;
-  const photonData = await fetchJsonWithTimeout(photonUrl, 6000);
-  if (photonData && Array.isArray(photonData.features)) {
-    for (const feat of photonData.features) {
-      const coords = feat && feat.geometry && Array.isArray(feat.geometry.coordinates) ? feat.geometry.coordinates : null;
-      const p = (feat && feat.properties) || {};
-      if (!coords || coords.length < 2) continue;
-      const countryNorm = normalizeSearchText(p.country || '');
-      const isBr = p.countrycode === 'BR' || countryNorm === 'brazil' || countryNorm === 'brasil';
-      if (!isBr) continue;
+const vkArcgisMagicKeys = new Map();
 
-      const haystack = [p.name, p.street, p.district, p.locality, p.city, p.town, p.village, p.county, p.state]
-        .filter(Boolean)
-        .join(' ');
-      if (!matchesExpectedBrazilianCity(haystack, expectedCityNorm)) continue;
+function formatArcGisCandidate(c, precision = 'street') {
+  if (!c || !c.location || !Number.isFinite(Number(c.location.y)) || !Number.isFinite(Number(c.location.x))) {
+    return null;
+  }
+  const attr = c.attributes || {};
+  const baseAddr = String(c.address || attr.Match_addr || '').trim();
+  if (!baseAddr) return null;
 
-      const parts = [p.street || p.name, p.district || p.locality, p.city || p.town || p.county, p.state]
-        .map((v) => (v ? String(v).trim() : ''))
-        .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
+  const baseNorm = normalizeSearchText(baseAddr);
+  const fullParts = [baseAddr];
+  if (attr.City && !baseNorm.includes(normalizeSearchText(attr.City))) fullParts.push(attr.City);
+  if (attr.Region && !baseNorm.includes(normalizeSearchText(attr.Region))) fullParts.push(attr.Region);
+  const fullLabel = fullParts.join(', ');
 
+  const subParts = [attr.Nbrhd, attr.City, attr.Region, attr.Postal]
+    .map((v) => (v ? String(v).trim() : ''))
+    .filter((v, idx, arr) => v && normalizeSearchText(v) !== baseNorm && arr.indexOf(v) === idx);
+
+  return {
+    title: baseAddr,
+    subtitle: subParts.join(' · '),
+    fullLabel,
+    lat: Number(c.location.y),
+    lon: Number(c.location.x),
+    score: Number(c.score) || 0,
+    precision: attr.StName ? 'street' : (attr.Nbrhd ? 'area' : precision),
+    source: 'map'
+  };
+}
+
+async function geocodeWithArcGis(query, expectedCityNorm, precision, magicKey = '') {
+  let url = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=BRA&outFields=Match_addr,StName,Nbrhd,City,Region,Postal&maxLocations=5&SingleLine=${encodeURIComponent(query)}`;
+  if (magicKey) {
+    url += `&magicKey=${encodeURIComponent(magicKey)}`;
+  }
+  const data = await fetchJsonWithTimeout(url, 5500);
+  if (!data || !Array.isArray(data.candidates)) return null;
+
+  const minScore = (precision === 'exact' || precision === 'street') ? 75 : 60;
+  for (const cand of data.candidates) {
+    const score = Number(cand.score) || 0;
+    if (score < minScore && !magicKey) continue;
+    const attr = cand.attributes || {};
+    const haystack = [cand.address, attr.Match_addr, attr.Nbrhd, attr.City, attr.Region].filter(Boolean).join(' ');
+    if (!magicKey && !matchesExpectedBrazilianCity(haystack, expectedCityNorm)) continue;
+
+    const formatted = formatArcGisCandidate(cand, precision);
+    if (formatted) {
       return {
-        lat: Number(coords[1]),
-        lon: Number(coords[0]),
-        displayLabel: parts.join(', ') || query.replace(/,\s*Brasil$/i, ''),
-        precision
+        lat: formatted.lat,
+        lon: formatted.lon,
+        displayLabel: formatted.fullLabel,
+        precision: formatted.precision
       };
     }
   }
+  return null;
+}
 
+async function geocodeWithNominatimOnly(query, expectedCityNorm, precision) {
   const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=br&addressdetails=1&limit=4&q=${encodeURIComponent(query)}`;
-  const nomData = await fetchJsonWithTimeout(nomUrl, 6000);
+  const nomData = await fetchJsonWithTimeout(nomUrl, 5500);
   if (Array.isArray(nomData)) {
     for (const item of nomData) {
       if (!item || !item.lat || !item.lon) continue;
@@ -17208,7 +17240,6 @@ async function geocodeWithPhotonAndNominatim(query, expectedCityNorm, precision)
       };
     }
   }
-
   return null;
 }
 
@@ -17219,12 +17250,32 @@ async function geocodeBrazilianAddress(rawAddr) {
     return vkGeocodeCache.get(cacheKey);
   }
 
+  const savedMagicKey = vkArcgisMagicKeys.get(cacheKey) || '';
+  if (savedMagicKey) {
+    const byKey = await geocodeWithArcGis(rawAddr, '', 'street', savedMagicKey);
+    if (byKey && Number.isFinite(byKey.lat) && Number.isFinite(byKey.lon)) {
+      vkGeocodeCache.set(cacheKey, byKey);
+      return byKey;
+    }
+  }
+
   const cepMatch = String(rawAddr || '').match(/\b(\d{5})-?(\d{3})\b/);
   const viaCep = cepMatch ? await fetchViaCepDetails(`${cepMatch[1]}${cepMatch[2]}`) : null;
   const { variants, expectedCityNorm } = buildBrazilianAddressVariants(rawAddr, viaCep);
 
   for (const variant of variants) {
-    const found = await geocodeWithPhotonAndNominatim(variant.q, expectedCityNorm, variant.precision);
+    const found = await geocodeWithArcGis(variant.q, expectedCityNorm, variant.precision);
+    if (found && Number.isFinite(found.lat) && Number.isFinite(found.lon)) {
+      vkGeocodeCache.set(cacheKey, found);
+      return found;
+    }
+  }
+
+  // Fallback secundário no Nominatim caso o ArcGIS não localize
+  const fallbackVariants = variants.slice(0, 2);
+  if (variants.length > 2) fallbackVariants.push(variants[variants.length - 1]);
+  for (const variant of fallbackVariants) {
+    const found = await geocodeWithNominatimOnly(variant.q, expectedCityNorm, variant.precision);
     if (found && Number.isFinite(found.lat) && Number.isFinite(found.lon)) {
       vkGeocodeCache.set(cacheKey, found);
       return found;
@@ -17242,24 +17293,96 @@ function formatOsrmDuration(seconds) {
   return m > 0 ? `${h}h ${m}min` : `${h}h`;
 }
 
-async function fetchOsrmRouteAlternatives(fromCoord, toCoord) {
-  if (!fromCoord || !toCoord) return [];
-  const url = `https://router.project-osrm.org/route/v1/driving/${fromCoord.lon},${fromCoord.lat};${toCoord.lon},${toCoord.lat}?overview=false&alternatives=3&steps=false`;
+function extractValhallaTopRoads(trip) {
+  const maneuvers = trip && trip.legs && trip.legs[0] && Array.isArray(trip.legs[0].maneuvers)
+    ? trip.legs[0].maneuvers
+    : [];
+  const scored = new Map();
+  maneuvers.forEach((m) => {
+    const names = Array.isArray(m.street_names) ? m.street_names : [];
+    names.forEach((rawName) => {
+      const n = String(rawName || '').trim();
+      if (/^(BR|RJ|SP|MG|PR|SC|RS|ES|BA|GO|DF|MT|MS|PE|CE|PA|AM|Rodovia|Estrada|Via|Avenida|Av\.)/i.test(n)) {
+        scored.set(n, (scored.get(n) || 0) + (Number(m.length) || 0));
+      }
+    });
+  });
+  return Array.from(scored.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map((x) => x[0])
+    .join(' / ');
+}
+
+async function fetchValhallaRouteAlternatives(fromCoord, toCoord) {
+  const payload = {
+    locations: [
+      { lat: fromCoord.lat, lon: fromCoord.lon },
+      { lat: toCoord.lat, lon: toCoord.lon }
+    ],
+    costing: 'auto',
+    alternates: 2,
+    language: 'pt-BR'
+  };
+  const url = `https://valhalla1.openstreetmap.de/route?json=${encodeURIComponent(JSON.stringify(payload))}`;
   const data = await fetchJsonWithTimeout(url, 8000);
-  if (!data || data.code !== 'Ok' || !Array.isArray(data.routes)) return [];
+  if (!data || !data.trip || !data.trip.summary) return [];
+
+  const allTrips = [data.trip];
+  if (Array.isArray(data.alternates)) {
+    data.alternates.forEach((alt) => {
+      if (alt && alt.trip && alt.trip.summary) allTrips.push(alt.trip);
+    });
+  }
 
   const parsed = [];
-  data.routes.forEach((route) => {
-    const km = Math.max(0.1, Math.round((Number(route.distance || 0) / 1000) * 10) / 10);
-    const durationText = formatOsrmDuration(route.duration);
-    const summaryRaw = route.legs && route.legs[0] && route.legs[0].summary ? String(route.legs[0].summary).trim() : '';
-    const isDuplicate = parsed.some((p) => Math.abs(p.km - km) < 0.2 && p.summary === summaryRaw);
-    if (!isDuplicate) {
-      parsed.push({ km, durationText, summary: summaryRaw });
+  allTrips.forEach((trip) => {
+    const km = Math.max(0.1, Math.round(Number(trip.summary.length || 0) * 10) / 10);
+    const durationText = formatOsrmDuration(trip.summary.time);
+    const roadSummary = extractValhallaTopRoads(trip);
+    const isDup = parsed.some((p) => Math.abs(p.km - km) < 0.3 && p.summary === roadSummary);
+    if (!isDup) {
+      parsed.push({ km, durationText, summary: roadSummary });
     }
   });
 
   return parsed.slice(0, 3);
+}
+
+async function fetchOsrmRouteAlternatives(fromCoord, toCoord) {
+  if (!fromCoord || !toCoord) return [];
+
+  const valhallaRoutes = await fetchValhallaRouteAlternatives(fromCoord, toCoord);
+  if (valhallaRoutes.length > 0) {
+    return valhallaRoutes;
+  }
+
+  const osrmHosts = [
+    'https://routing.openstreetmap.de/routed-car',
+    'https://router.project-osrm.org'
+  ];
+  for (const baseHost of osrmHosts) {
+    const url = `${baseHost}/route/v1/driving/${fromCoord.lon},${fromCoord.lat};${toCoord.lon},${toCoord.lat}?overview=false&alternatives=3&steps=false`;
+    const data = await fetchJsonWithTimeout(url, 7000);
+    if (!data || data.code !== 'Ok' || !Array.isArray(data.routes)) continue;
+
+    const parsed = [];
+    data.routes.forEach((route) => {
+      const km = Math.max(0.1, Math.round((Number(route.distance || 0) / 1000) * 10) / 10);
+      const durationText = formatOsrmDuration(route.duration);
+      const summaryRaw = route.legs && route.legs[0] && route.legs[0].summary ? String(route.legs[0].summary).trim() : '';
+      const isDuplicate = parsed.some((p) => Math.abs(p.km - km) < 0.2 && p.summary === summaryRaw);
+      if (!isDuplicate) {
+        parsed.push({ km, durationText, summary: summaryRaw });
+      }
+    });
+
+    if (parsed.length > 0) {
+      return parsed.slice(0, 3);
+    }
+  }
+
+  return [];
 }
 
 function formatPrecisionBadge(precision) {
@@ -17512,40 +17635,6 @@ const vkLiveAddrSuggestionsCache = new Map();
 let vkLiveAddrTimer = null;
 let vkLiveAddrSearchSeq = 0;
 
-function formatPhotonAddressHit(feat) {
-  const coords = feat && feat.geometry && Array.isArray(feat.geometry.coordinates) ? feat.geometry.coordinates : null;
-  const p = (feat && feat.properties) || {};
-  if (!coords || coords.length < 2) return null;
-
-  const countryNorm = normalizeSearchText(p.country || '');
-  const isBr = p.countrycode === 'BR' || countryNorm === 'brazil' || countryNorm === 'brasil';
-  if (!isBr) return null;
-
-  const streetPart = [p.street || p.name, p.housenumber].filter(Boolean).join(', ');
-  const areaPart = p.district || p.locality || '';
-  const cityPart = p.city || p.town || p.village || p.county || '';
-  const statePart = p.state || '';
-
-  const labelParts = [streetPart, areaPart, cityPart, statePart]
-    .map((v) => (v ? String(v).trim() : ''))
-    .filter((v, idx, arr) => v && arr.indexOf(v) === idx);
-  if (!labelParts.length) return null;
-
-  const title = streetPart || areaPart || cityPart;
-  const subtitleParts = [streetPart ? areaPart : '', streetPart || areaPart ? cityPart : '', statePart]
-    .filter((v, idx, arr) => v && v !== title && arr.indexOf(v) === idx);
-
-  return {
-    title,
-    subtitle: subtitleParts.join(' · '),
-    fullLabel: labelParts.join(', '),
-    lat: Number(coords[1]),
-    lon: Number(coords[0]),
-    precision: p.street ? 'street' : (areaPart ? 'area' : 'city'),
-    source: 'map'
-  };
-}
-
 async function fetchLiveBrazilianAddressSuggestions(rawQuery) {
   const cleanRaw = String(rawQuery || '')
     .replace(/\b(fundos|frente|casa\s*\w*|ap(?:to)?\.?\s*\w*|bl(?:oco)?\.?\s*\w*|sala\s*\w*|loja\s*\w*)\b/gi, ' ')
@@ -17563,27 +17652,57 @@ async function fetchLiveBrazilianAddressSuggestions(rawQuery) {
     }
   }
 
-  const queryWithCountry = /brasil/i.test(searchQuery) ? searchQuery : `${searchQuery}, Brasil`;
   const results = [];
   const seenLabels = new Set();
 
   const pushHit = (hit) => {
-    if (!hit || !hit.fullLabel || !Number.isFinite(hit.lat) || !Number.isFinite(hit.lon)) return;
+    if (!hit || !hit.fullLabel) return;
     const key = normalizeSearchText(hit.fullLabel);
     if (!key || seenLabels.has(key)) return;
     seenLabels.add(key);
     results.push(hit);
   };
 
-  const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(queryWithCountry)}&lat=-22.7&lon=-43.2&limit=10`;
-  const photonData = await fetchJsonWithTimeout(photonUrl, 5500);
-  if (photonData && Array.isArray(photonData.features)) {
-    photonData.features.forEach((feat) => pushHit(formatPhotonAddressHit(feat)));
+  // 1. ArcGIS FindAddressCandidates (rápido, gratuito, CORS aberto, devolve coordenadas exatas)
+  const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&countryCode=BRA&outFields=Match_addr,StName,Nbrhd,City,Region,Postal&maxLocations=6&SingleLine=${encodeURIComponent(searchQuery)}`;
+  const arcData = await fetchJsonWithTimeout(arcUrl, 4500);
+  if (arcData && Array.isArray(arcData.candidates)) {
+    arcData.candidates.forEach((cand) => {
+      if ((Number(cand.score) || 0) >= 65) {
+        pushHit(formatArcGisCandidate(cand, 'street'));
+      }
+    });
   }
 
+  // 2. ArcGIS Suggest para palavras parciais em digitação
+  if (results.length < 2) {
+    const sugUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest?f=json&countryCode=BRA&maxSuggestions=5&text=${encodeURIComponent(searchQuery)}`;
+    const sugData = await fetchJsonWithTimeout(sugUrl, 4500);
+    if (sugData && Array.isArray(sugData.suggestions)) {
+      sugData.suggestions.forEach((s) => {
+        const cleanText = String(s.text || '').replace(/,\s*BRA$/i, '').trim();
+        if (!cleanText) return;
+        if (s.magicKey) {
+          vkArcgisMagicKeys.set(normalizeSearchText(cleanText), s.magicKey);
+        }
+        const parts = cleanText.split(',').map((p) => p.trim()).filter(Boolean);
+        pushHit({
+          title: parts[0] || cleanText,
+          subtitle: parts.slice(1).join(' · '),
+          fullLabel: cleanText,
+          lat: '',
+          lon: '',
+          precision: 'street',
+          source: 'map'
+        });
+      });
+    }
+  }
+
+  // 3. Fallback Nominatim caso necessário
   if (results.length === 0) {
     const nomUrl = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=br&addressdetails=1&limit=5&q=${encodeURIComponent(searchQuery)}`;
-    const nomData = await fetchJsonWithTimeout(nomUrl, 5500);
+    const nomData = await fetchJsonWithTimeout(nomUrl, 5000);
     if (Array.isArray(nomData)) {
       nomData.forEach((item) => {
         if (!item || !item.lat || !item.lon) return;
