@@ -1,7 +1,7 @@
 {
-  "version": "2.58.6",
-  "versionCode": 2586,
-  "updatedAt": "2026-12-28T21:37:00.000Z",
-  "buildDate": "2026-12-28T21:37:00.000Z",
-  "changelog": "Corrige URL do botao Abrir Ida no Waze e remove pesquisa/rotas automaticas e botao Maps na aba Valor KM. v2.58.6."
+  "version": "2.58.7",
+  "versionCode": 2587,
+  "updatedAt": "2026-12-28T21:45:00.000Z",
+  "buildDate": "2026-12-28T21:45:00.000Z",
+  "changelog": "Separa Empresa e Placa em linhas distintas nos relatorios de Valor KM (previa, PDF e Imagem). v2.58.7."
 }

@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.6';
+let CURRENT_APP_VERSION = 'v2.58.7';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -16045,10 +16045,10 @@ function renderValorKmRodadoPreview() {
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
+  const metaLines = getValorKmMetaLines(companyName, refText);
   let html = `<div class="valor-km-preview-title">Resumo KM Rodado</div>`;
-  if (companyName || refText) {
-    const metaParts = [companyName, refText].filter(Boolean);
-    html += `<div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 8px;">${escapeHtml(metaParts.join(' • '))}</div>`;
+  if (metaLines.length > 0) {
+    html += `<div style="font-size: 0.80rem; color: #334155; margin-bottom: 8px; line-height: 1.45;">${metaLines.map((m) => `<div><b>${escapeHtml(m.label)}:</b> ${escapeHtml(m.value)}</div>`).join('')}</div>`;
   }
 
   if (hasIdaAddr || hasVoltaAddr) {
@@ -16108,10 +16108,10 @@ function renderValorKmCombustivelPreview() {
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
+  const metaLines = getValorKmMetaLines(companyName, refText);
   let html = `<div class="valor-km-preview-title">Resumo Combustível</div>`;
-  if (companyName || refText) {
-    const metaParts = [companyName, refText].filter(Boolean);
-    html += `<div style="font-size: 0.78rem; font-weight: 700; color: #475569; margin-bottom: 8px;">${escapeHtml(metaParts.join(' • '))}</div>`;
+  if (metaLines.length > 0) {
+    html += `<div style="font-size: 0.80rem; color: #334155; margin-bottom: 8px; line-height: 1.45;">${metaLines.map((m) => `<div><b>${escapeHtml(m.label)}:</b> ${escapeHtml(m.value)}</div>`).join('')}</div>`;
   }
 
   html += `
@@ -16438,6 +16438,18 @@ function pullTotalKmToFuel() {
 }
 window.pullTotalKmToFuel = pullTotalKmToFuel;
 
+function getValorKmMetaLines(companyName, referenceText) {
+  const lines = [];
+  const comp = String(companyName || '').trim();
+  const ref = String(referenceText || '').trim();
+  if (comp) lines.push({ label: 'Empresa', value: comp });
+  if (ref) {
+    const plateVal = ref.replace(/^Placa:\s*/i, '').trim();
+    if (plateVal) lines.push({ label: 'Placa', value: plateVal });
+  }
+  return lines;
+}
+
 function createValorKmPdfDoc({ title, companyName, referenceText }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF('portrait', 'mm', 'a4');
@@ -16452,13 +16464,35 @@ function createValorKmPdfDoc({ title, companyName, referenceText }) {
   doc.text(title, pageWidth / 2, 11.5, { align: 'center' });
 
   const nowStr = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-  const subParts = [companyName, referenceText, `Gerado em ${nowStr}`].filter(Boolean);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(219, 234, 254);
-  doc.text(subParts.join('  |  '), pageWidth / 2, 19.5, { align: 'center' });
+  doc.text(`Gerado em ${nowStr}`, pageWidth / 2, 19.5, { align: 'center' });
 
-  return { doc, startY: 34, pageWidth };
+  let startY = 34;
+  const metaLines = getValorKmMetaLines(companyName, referenceText);
+  if (metaLines.length > 0) {
+    const boxH = 6 + metaLines.length * 6;
+    doc.setFillColor(239, 246, 255);
+    doc.setDrawColor(191, 219, 254);
+    doc.roundedRect(14, startY - 2, pageWidth - 28, boxH, 2.5, 2.5, 'FD');
+    let lineY = startY + 3.5;
+    metaLines.forEach((m) => {
+      const labelStr = `${m.label}: `;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(30, 58, 138);
+      doc.text(labelStr, 18, lineY);
+      const labelW = doc.getTextWidth(labelStr);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(m.value, 18 + labelW, lineY);
+      lineY += 6;
+    });
+    startY += boxH + 6;
+  }
+
+  return { doc, startY, pageWidth };
 }
 
 function shareGeneratedPdfDoc(doc, filename, shareTitle, shareText) {
@@ -16583,8 +16617,9 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
     return { heading: sec.heading, linesOut };
   });
 
+  const metaLines = getValorKmMetaLines(companyName, referenceText);
   let totalHeight = 170;
-  if (companyName || referenceText) totalHeight += 48;
+  if (metaLines.length > 0) totalHeight += 24 + metaLines.length * 34 + 22;
   preparedSections.forEach((sec) => {
     if (!sec.linesOut.length) return;
     totalHeight += 54 + sec.linesOut.length * 36 + 24;
@@ -16655,13 +16690,22 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
   let y = 186;
   ctx.textAlign = 'left';
 
-  if (companyName || referenceText) {
-    const metaText = [companyName, referenceText].filter(Boolean).join('  •  ');
-    drawRoundRect(padX + cardPadX, y - 28, innerWidth, 44, 10, '#eff6ff', '#bfdbfe');
-    ctx.fillStyle = '#1e3a8a';
-    ctx.font = 'bold 23px sans-serif';
-    ctx.fillText(metaText, padX + cardPadX + 16, y + 2);
-    y += 50;
+  if (metaLines.length > 0) {
+    const metaBoxH = 22 + metaLines.length * 34;
+    drawRoundRect(padX + cardPadX, y - 24, innerWidth, metaBoxH, 12, '#eff6ff', '#bfdbfe');
+    let metaY = y + 8;
+    metaLines.forEach((m) => {
+      const labelStr = `${m.label}: `;
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillText(labelStr, padX + cardPadX + 20, metaY);
+      const lw = ctx.measureText(labelStr).width;
+      ctx.font = '24px sans-serif';
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(m.value, padX + cardPadX + 20 + lw, metaY);
+      metaY += 34;
+    });
+    y += metaBoxH + 14;
   }
 
   preparedSections.forEach((sec) => {
