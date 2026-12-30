@@ -53,7 +53,7 @@ function homeLogout() {
 }
 window.homeLogout = homeLogout;
 
-let CURRENT_APP_VERSION = 'v2.58.9';
+let CURRENT_APP_VERSION = 'v2.59.0';
 let appNavStack = [];
 
 function pushAppNavSnapshot() {
@@ -15771,6 +15771,7 @@ function createDefaultValorKmState() {
     voltaChegada: '',
     kmIda: '',
     kmVolta: '',
+    extraLegs: [],
     rates: [DEFAULT_VALOR_KM_RATE],
     fuelTotalKm: '',
     fuelTotalKmManual: false,
@@ -15810,6 +15811,9 @@ function loadValorKmState() {
 
   if (!Array.isArray(valorKmState.rates) || valorKmState.rates.length === 0) {
     valorKmState.rates = [DEFAULT_VALOR_KM_RATE];
+  }
+  if (!Array.isArray(valorKmState.extraLegs)) {
+    valorKmState.extraLegs = [];
   }
   if (!Array.isArray(valorKmState.recentAddresses)) {
     valorKmState.recentAddresses = [];
@@ -15882,6 +15886,10 @@ function recordValorKmRecentAddresses() {
     valorKmState.voltaSaida,
     valorKmState.voltaChegada
   ];
+  (valorKmState.extraLegs || []).forEach((leg) => {
+    if (!leg) return;
+    inputs.push(leg.saida, leg.chegada);
+  });
   let changed = false;
   inputs.forEach((raw) => {
     const addr = raw ? String(raw).trim() : '';
@@ -15911,7 +15919,30 @@ function getValorKmTripTotals() {
   const kmVoltaNum = parseValorKmNumber(valorKmState.kmVolta);
   const kmIda = Number.isFinite(kmIdaNum) ? kmIdaNum : 0;
   const kmVolta = Number.isFinite(kmVoltaNum) ? kmVoltaNum : 0;
-  const totalKm = kmIda + kmVolta;
+
+  const extraLegsSummary = (valorKmState.extraLegs || []).map((leg, idx) => {
+    const rawKm = leg ? leg.km : '';
+    const kmNum = parseValorKmNumber(rawKm);
+    const baseKm = Number.isFinite(kmNum) ? kmNum : 0;
+    const roundTrip = Boolean(leg && leg.roundTrip);
+    const effectiveKm = roundTrip ? baseKm * 2 : baseKm;
+    const label = (leg && leg.title && String(leg.title).trim())
+      ? String(leg.title).trim()
+      : `Trecho ${idx + 3}`;
+    return {
+      idx,
+      id: (leg && leg.id) ? leg.id : `leg_${idx}`,
+      label,
+      saida: leg && leg.saida ? String(leg.saida).trim() : '',
+      chegada: leg && leg.chegada ? String(leg.chegada).trim() : '',
+      baseKm,
+      effectiveKm,
+      roundTrip
+    };
+  });
+
+  const extraKmTotal = extraLegsSummary.reduce((sum, l) => sum + l.effectiveKm, 0);
+  const totalKm = kmIda + kmVolta + extraKmTotal;
 
   const filledRates = (valorKmState.rates || [])
     .map((raw, idx) => ({ idx, raw, val: parseValorKmNumber(raw) }))
@@ -15921,8 +15952,221 @@ function getValorKmTripTotals() {
       totalValue: totalKm * entry.val
     }));
 
-  return { kmIda, kmVolta, totalKm, filledRates };
+  return { kmIda, kmVolta, extraLegsSummary, extraKmTotal, totalKm, filledRates };
 }
+
+function buildValorKmSummaryParts(kmIda, kmVolta, extraLegsSummary = []) {
+  const parts = [];
+  if (kmIda > 0) parts.push(`${formatValorKmDistance(kmIda)} km ida`);
+  if (kmVolta > 0) parts.push(`${formatValorKmDistance(kmVolta)} km volta`);
+  (extraLegsSummary || []).forEach((leg) => {
+    if (leg.baseKm <= 0) return;
+    if (leg.roundTrip) {
+      parts.push(`${formatValorKmDistance(leg.effectiveKm)} km (${leg.label} ida/volta)`);
+    } else {
+      parts.push(`${formatValorKmDistance(leg.effectiveKm)} km (${leg.label})`);
+    }
+  });
+  return parts;
+}
+
+function syncFuelTotalKmFromTrip() {
+  if (valorKmState.fuelTotalKmManual) return;
+  const { totalKm } = getValorKmTripTotals();
+  valorKmState.fuelTotalKm = totalKm > 0 ? formatValorKmDistance(totalKm) : '';
+  const fuelEl = document.getElementById('vkFuelTotalKm');
+  if (fuelEl) fuelEl.value = valorKmState.fuelTotalKm;
+}
+
+function getValorKmExtraLegKmSummaryText(baseKm, roundTrip) {
+  if (!(baseKm > 0)) return roundTrip ? 'Ida + Volta (×2)' : 'Só ida';
+  if (roundTrip) {
+    return `${formatValorKmDistance(baseKm)} + ${formatValorKmDistance(baseKm)} = ${formatValorKmDistance(baseKm * 2)} km`;
+  }
+  return `Soma +${formatValorKmDistance(baseKm)} km`;
+}
+
+function renderValorKmExtraLegsUI() {
+  const container = document.getElementById('vkExtraLegsContainer');
+  if (!container) return;
+  const legs = Array.isArray(valorKmState.extraLegs) ? valorKmState.extraLegs : [];
+  if (legs.length === 0) {
+    container.innerHTML = '';
+    return;
+  }
+
+  container.innerHTML = legs.map((leg, idx) => {
+    const titleVal = leg.title !== undefined && leg.title !== null ? String(leg.title) : `Trecho ${idx + 3}`;
+    const saidaVal = leg.saida || '';
+    const chegadaVal = leg.chegada || '';
+    const kmVal = leg.km || '';
+    const isRT = Boolean(leg.roundTrip);
+    const kmNum = parseValorKmNumber(kmVal);
+    const summaryText = getValorKmExtraLegKmSummaryText(Number.isFinite(kmNum) ? kmNum : 0, isRT);
+
+    return `
+      <div class="valor-km-extra-leg-card" data-extra-leg-idx="${idx}">
+        <div class="valor-km-extra-leg-header">
+          <input type="text" class="valor-km-extra-title-input" value="${escapeHtml(titleVal)}"
+            placeholder="Trecho ${idx + 3}"
+            oninput="onValorKmExtraLegInput(${idx}, 'title', this.value)" />
+          <button type="button" class="valor-km-mini-waze-btn" onclick="openValorKmExtraLegInWaze(${idx})" title="Abrir chegada deste trecho no Waze">
+            🚗 Waze
+          </button>
+          <button type="button" class="valor-km-rate-remove-btn" onclick="removeValorKmExtraLeg(${idx})" aria-label="Remover trecho">✕</button>
+        </div>
+
+        <label class="valor-km-field-label">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+            <span>Saída</span>
+            <button type="button" class="valor-km-link-btn" onclick="copyPrevArrivalToExtraLeg(${idx})">
+              ↩ Copiar chegada anterior
+            </button>
+          </div>
+          <input type="text" id="vkExtraLegSaida_${idx}" autocomplete="off" value="${escapeHtml(saidaVal)}"
+            oninput="onValorKmExtraLegInput(${idx}, 'saida', this.value)" />
+        </label>
+
+        <label class="valor-km-field-label">
+          <span>Chegada</span>
+          <input type="text" id="vkExtraLegChegada_${idx}" autocomplete="off" value="${escapeHtml(chegadaVal)}"
+            oninput="onValorKmExtraLegInput(${idx}, 'chegada', this.value)" />
+        </label>
+
+        <div class="valor-km-extra-leg-actions">
+          <div class="valor-km-extra-mode-group">
+            <button type="button" class="valor-km-extra-mode-btn${!isRT ? ' active' : ''}"
+              onclick="setValorKmExtraLegRoundTrip(${idx}, false)">Só ida</button>
+            <button type="button" class="valor-km-extra-mode-btn${isRT ? ' active' : ''}"
+              onclick="setValorKmExtraLegRoundTrip(${idx}, true)">🔁 Ida e volta</button>
+          </div>
+        </div>
+
+        <div class="valor-km-extra-km-row">
+          <label class="valor-km-field-label" style="flex: 0 0 115px;">
+            <span>${isRT ? 'KM (só ida)' : 'KM'}</span>
+            <input type="text" inputmode="decimal" value="${escapeHtml(kmVal)}" placeholder="Ex: 45"
+              oninput="onValorKmExtraLegInput(${idx}, 'km', this.value)" />
+          </label>
+          <div class="valor-km-extra-km-summary" data-extra-km-summary="${idx}">
+            ${escapeHtml(summaryText)}
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function addValorKmExtraLeg() {
+  loadValorKmState();
+  if (!Array.isArray(valorKmState.extraLegs)) valorKmState.extraLegs = [];
+  const nextNumber = valorKmState.extraLegs.length + 3;
+  valorKmState.extraLegs.push({
+    id: `leg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    title: `Trecho ${nextNumber}`,
+    saida: '',
+    chegada: '',
+    km: '',
+    roundTrip: false
+  });
+  renderValorKmExtraLegsUI();
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.addValorKmExtraLeg = addValorKmExtraLeg;
+
+function removeValorKmExtraLeg(idx) {
+  if (!Array.isArray(valorKmState.extraLegs) || idx < 0 || idx >= valorKmState.extraLegs.length) return;
+  valorKmState.extraLegs.splice(idx, 1);
+  syncFuelTotalKmFromTrip();
+  renderValorKmExtraLegsUI();
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.removeValorKmExtraLeg = removeValorKmExtraLeg;
+
+function onValorKmExtraLegInput(idx, field, rawValue) {
+  if (!Array.isArray(valorKmState.extraLegs) || !valorKmState.extraLegs[idx]) return;
+  valorKmState.extraLegs[idx][field] = rawValue;
+  if (field === 'km') {
+    const kmNum = parseValorKmNumber(rawValue);
+    const summaryEl = document.querySelector(`[data-extra-km-summary="${idx}"]`);
+    if (summaryEl) {
+      summaryEl.textContent = getValorKmExtraLegKmSummaryText(
+        Number.isFinite(kmNum) ? kmNum : 0,
+        Boolean(valorKmState.extraLegs[idx].roundTrip)
+      );
+    }
+    syncFuelTotalKmFromTrip();
+  }
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.onValorKmExtraLegInput = onValorKmExtraLegInput;
+
+function setValorKmExtraLegRoundTrip(idx, isRoundTrip) {
+  if (!Array.isArray(valorKmState.extraLegs) || !valorKmState.extraLegs[idx]) return;
+  valorKmState.extraLegs[idx].roundTrip = Boolean(isRoundTrip);
+  syncFuelTotalKmFromTrip();
+  renderValorKmExtraLegsUI();
+  renderValorKmRodadoPreview();
+  renderValorKmCombustivelPreview();
+  saveValorKmState();
+}
+window.setValorKmExtraLegRoundTrip = setValorKmExtraLegRoundTrip;
+
+function copyPrevArrivalToExtraLeg(idx) {
+  if (!Array.isArray(valorKmState.extraLegs) || !valorKmState.extraLegs[idx]) return;
+  let prevAddr = '';
+  if (idx > 0) {
+    for (let i = idx - 1; i >= 0; i--) {
+      const candidate = (valorKmState.extraLegs[i].chegada || '').trim();
+      if (candidate) {
+        prevAddr = candidate;
+        break;
+      }
+    }
+  }
+  if (!prevAddr) {
+    const kmVoltaNum = parseValorKmNumber(valorKmState.kmVolta);
+    const hasVolta = (Number.isFinite(kmVoltaNum) && kmVoltaNum > 0) || !valorKmState.mirrorVolta;
+    prevAddr = (hasVolta && (valorKmState.voltaChegada || '').trim())
+      ? valorKmState.voltaChegada.trim()
+      : ((valorKmState.idaChegada || '').trim() || (valorKmState.voltaChegada || '').trim());
+  }
+  if (!prevAddr) {
+    if (typeof showToastNotification === 'function') {
+      showToastNotification('Preencha a chegada do trecho anterior primeiro.', 2200);
+    }
+    return;
+  }
+  valorKmState.extraLegs[idx].saida = prevAddr;
+  const inp = document.getElementById(`vkExtraLegSaida_${idx}`);
+  if (inp) inp.value = prevAddr;
+  renderValorKmRodadoPreview();
+  saveValorKmState();
+}
+window.copyPrevArrivalToExtraLeg = copyPrevArrivalToExtraLeg;
+
+function openValorKmExtraLegInWaze(idx) {
+  const leg = (valorKmState.extraLegs || [])[idx];
+  const destino = leg && leg.chegada ? String(leg.chegada).trim() : '';
+  if (!destino) {
+    window.alert('Preencha o endereço de Chegada deste trecho para abrir no Waze.');
+    return;
+  }
+  recordValorKmRecentAddresses();
+  const wazeUrl = 'https://waze.com/ul?q=' + encodeURIComponent(destino) + '&navigate=yes';
+  if (window.AndroidInterface && typeof window.AndroidInterface.openExternalUrl === 'function') {
+    window.AndroidInterface.openExternalUrl(wazeUrl);
+  } else {
+    window.open(wazeUrl, '_blank', 'noopener');
+  }
+}
+window.openValorKmExtraLegInWaze = openValorKmExtraLegInWaze;
 
 function getValorKmFuelTotals() {
   const kmNum = parseValorKmNumber(valorKmState.fuelTotalKm);
@@ -16023,21 +16267,22 @@ function updateValorKmRateLinePreviews() {
 function updateValorKmTotalBanner() {
   const banner = document.getElementById('vkTotalKmBanner');
   if (!banner) return;
-  const { kmIda, kmVolta, totalKm } = getValorKmTripTotals();
-  if (kmIda > 0 && kmVolta > 0) {
-    banner.innerHTML = `${formatValorKmDistance(kmIda)} km ida + ${formatValorKmDistance(kmVolta)} km volta = <strong>${formatValorKmDistance(totalKm)} km</strong>`;
+  const { kmIda, kmVolta, extraLegsSummary, totalKm } = getValorKmTripTotals();
+  const parts = buildValorKmSummaryParts(kmIda, kmVolta, extraLegsSummary);
+  if (parts.length > 1) {
+    banner.innerHTML = `${parts.join(' + ')} = <strong>${formatValorKmDistance(totalKm)} km</strong>`;
   } else {
     banner.innerHTML = `Total: <strong>${formatValorKmDistance(totalKm)} km</strong>`;
   }
 }
 
-function getValorKmTripAddressSections(kmVolta) {
+function getValorKmTripAddressSections(kmVolta, extraLegsSummary = []) {
   const sections = [];
   const idaEntries = [];
   if (valorKmState.idaSaida.trim()) idaEntries.push({ label: 'Saída', value: valorKmState.idaSaida.trim() });
   if (valorKmState.idaChegada.trim()) idaEntries.push({ label: 'Chegada', value: valorKmState.idaChegada.trim() });
   if (idaEntries.length > 0) {
-    sections.push({ heading: 'Ida', isReturn: false, entries: idaEntries });
+    sections.push({ heading: 'Ida', isReturn: false, theme: 'ida', entries: idaEntries });
   }
 
   if (kmVolta > 0 || !valorKmState.mirrorVolta) {
@@ -16045,9 +16290,31 @@ function getValorKmTripAddressSections(kmVolta) {
     if (valorKmState.voltaSaida.trim()) voltaEntries.push({ label: 'Saída', value: valorKmState.voltaSaida.trim() });
     if (valorKmState.voltaChegada.trim()) voltaEntries.push({ label: 'Chegada', value: valorKmState.voltaChegada.trim() });
     if (voltaEntries.length > 0 && (kmVolta > 0 || (!valorKmState.mirrorVolta && !String(valorKmState.kmVolta || '').trim()))) {
-      sections.push({ heading: 'Volta', isReturn: true, entries: voltaEntries });
+      sections.push({ heading: 'Volta', isReturn: true, theme: 'volta', entries: voltaEntries });
     }
   }
+
+  (extraLegsSummary || []).forEach((leg) => {
+    const legEntries = [];
+    if (leg.saida) legEntries.push({ label: 'Saída', value: leg.saida });
+    if (leg.chegada) legEntries.push({ label: 'Chegada', value: leg.chegada });
+    if (leg.baseKm > 0) {
+      legEntries.push({
+        label: 'KM',
+        value: leg.roundTrip
+          ? `${formatValorKmDistance(leg.baseKm)} km ida + ${formatValorKmDistance(leg.baseKm)} km volta (${formatValorKmDistance(leg.effectiveKm)} km)`
+          : `${formatValorKmDistance(leg.baseKm)} km`
+      });
+    }
+    if (legEntries.length > 0) {
+      sections.push({
+        heading: leg.roundTrip ? `${leg.label} (Ida e volta)` : leg.label,
+        isReturn: false,
+        theme: 'extra',
+        entries: legEntries
+      });
+    }
+  });
 
   return sections;
 }
@@ -16059,8 +16326,8 @@ function renderValorKmRodadoPreview() {
   const box = document.getElementById('vkRodadoPreviewBox');
   if (!box) return;
 
-  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
-  const addressSections = getValorKmTripAddressSections(kmVolta);
+  const { kmIda, kmVolta, extraLegsSummary, totalKm, filledRates } = getValorKmTripTotals();
+  const addressSections = getValorKmTripAddressSections(kmVolta, extraLegsSummary);
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
@@ -16072,9 +16339,10 @@ function renderValorKmRodadoPreview() {
 
   if (addressSections.length > 0) {
     addressSections.forEach((sec) => {
-      const bg = sec.isReturn ? '#f0fdf4' : '#eff6ff';
-      const border = sec.isReturn ? '#4ade80' : '#60a5fa';
-      const headColor = sec.isReturn ? '#166534' : '#1e40af';
+      const theme = sec.theme || (sec.isReturn ? 'volta' : 'ida');
+      const bg = theme === 'volta' ? '#f0fdf4' : (theme === 'extra' ? '#eef2ff' : '#eff6ff');
+      const border = theme === 'volta' ? '#4ade80' : (theme === 'extra' ? '#818cf8' : '#60a5fa');
+      const headColor = theme === 'volta' ? '#166534' : (theme === 'extra' ? '#3730a3' : '#1e40af');
       html += `
         <div style="background: ${bg}; border: 1.5px solid ${border}; border-radius: 10px; padding: 9px 11px; margin-bottom: 12px;">
           <div style="font-size: 0.78rem; font-weight: 800; color: ${headColor}; margin-bottom: 5px;">${escapeHtml(sec.heading)}</div>
@@ -16086,6 +16354,14 @@ function renderValorKmRodadoPreview() {
 
   if (kmIda > 0) html += `<div><b>${formatValorKmDistance(kmIda)} km</b> ida</div>`;
   if (kmVolta > 0) html += `<div><b>${formatValorKmDistance(kmVolta)} km</b> volta</div>`;
+  extraLegsSummary.forEach((leg) => {
+    if (leg.baseKm <= 0) return;
+    if (leg.roundTrip) {
+      html += `<div><b>${formatValorKmDistance(leg.effectiveKm)} km</b> ${escapeHtml(leg.label)} (${formatValorKmDistance(leg.baseKm)} ida + ${formatValorKmDistance(leg.baseKm)} volta)</div>`;
+    } else {
+      html += `<div><b>${formatValorKmDistance(leg.effectiveKm)} km</b> ${escapeHtml(leg.label)}</div>`;
+    }
+  });
 
   html += `<div class="valor-km-preview-divider"></div>`;
   html += `<div style="font-size: 0.96rem; font-weight: 800; color: #1e40af; margin-bottom: 6px;">${formatValorKmDistance(totalKm)} km</div>`;
@@ -16175,6 +16451,7 @@ function initValorKmSection() {
   }
   populateValorKmCompanySelect();
   syncValorKmInputsFromState();
+  renderValorKmExtraLegsUI();
   renderValorKmRatesList();
   switchValorKmSubTab(valorKmState.activeSubTab || 'km-rodado', false);
 }
@@ -16380,11 +16657,13 @@ function resetValorKmTrip() {
   valorKmState.voltaChegada = valorKmState.idaSaida;
   valorKmState.kmIda = '';
   valorKmState.kmVolta = '';
+  valorKmState.extraLegs = [];
   valorKmState.rates = [DEFAULT_VALOR_KM_RATE];
   if (!valorKmState.fuelTotalKmManual) {
     valorKmState.fuelTotalKm = '';
   }
   syncValorKmInputsFromState();
+  renderValorKmExtraLegsUI();
   renderValorKmRatesList();
   renderValorKmRodadoPreview();
   renderValorKmCombustivelPreview();
@@ -16629,7 +16908,7 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
         linesOut.push({ line, isFirstOfEntry: lIdx === 0, labelText });
       });
     });
-    return { heading: sec.heading, isReturn: Boolean(sec.isReturn), linesOut };
+    return { heading: sec.heading, isReturn: Boolean(sec.isReturn), theme: sec.theme || (sec.isReturn ? 'volta' : 'ida'), linesOut };
   });
 
   const metaLines = getValorKmMetaLines(companyName, referenceText);
@@ -16726,9 +17005,10 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
   preparedSections.forEach((sec) => {
     if (!sec.linesOut.length) return;
     const blockH = 48 + sec.linesOut.length * 36 + 16;
-    const boxFill = sec.isReturn ? '#f0fdf4' : '#eff6ff';
-    const boxStroke = sec.isReturn ? '#4ade80' : '#60a5fa';
-    const headColor = sec.isReturn ? '#166534' : '#1e40af';
+    const theme = sec.theme || (sec.isReturn ? 'volta' : 'ida');
+    const boxFill = theme === 'volta' ? '#f0fdf4' : (theme === 'extra' ? '#eef2ff' : '#eff6ff');
+    const boxStroke = theme === 'volta' ? '#4ade80' : (theme === 'extra' ? '#818cf8' : '#60a5fa');
+    const headColor = theme === 'volta' ? '#166534' : (theme === 'extra' ? '#3730a3' : '#1e40af');
     drawRoundRect(padX + cardPadX, y - 10, innerWidth, blockH, 14, boxFill, boxStroke, 3);
 
     ctx.fillStyle = headColor;
@@ -16807,9 +17087,9 @@ function buildValorKmReportCanvas({ title, companyName, referenceText, infoLines
 }
 
 function shareValorKmRodadoPdf() {
-  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
+  const { kmIda, kmVolta, extraLegsSummary, totalKm, filledRates } = getValorKmTripTotals();
   if (totalKm <= 0) {
-    window.alert('Informe a quilometragem (KM Ida / KM Volta) antes de compartilhar.');
+    window.alert('Informe a quilometragem (KM Ida / KM Volta / Trechos extras) antes de compartilhar.');
     return;
   }
   if (!filledRates.length) {
@@ -16829,7 +17109,7 @@ function shareValorKmRodadoPdf() {
   let y = startY;
   const maxTextW = pageWidth - 36;
 
-  const addressSections = getValorKmTripAddressSections(kmVolta);
+  const addressSections = getValorKmTripAddressSections(kmVolta, extraLegsSummary);
   if (addressSections.length > 0) {
     addressSections.forEach((sec) => {
       const wrappedEntries = sec.entries.map((entry) =>
@@ -16843,10 +17123,14 @@ function shareValorKmRodadoPdf() {
         y = 18;
       }
 
+      const theme = sec.theme || (sec.isReturn ? 'volta' : 'ida');
       doc.setLineWidth(0.5);
-      if (sec.isReturn) {
+      if (theme === 'volta') {
         doc.setFillColor(240, 253, 244);
         doc.setDrawColor(74, 222, 128);
+      } else if (theme === 'extra') {
+        doc.setFillColor(238, 242, 255);
+        doc.setDrawColor(129, 140, 248);
       } else {
         doc.setFillColor(239, 246, 255);
         doc.setDrawColor(96, 165, 250);
@@ -16856,8 +17140,10 @@ function shareValorKmRodadoPdf() {
       let lineY = y + 6.5;
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(10.5);
-      if (sec.isReturn) {
+      if (theme === 'volta') {
         doc.setTextColor(22, 101, 52);
+      } else if (theme === 'extra') {
+        doc.setTextColor(55, 48, 163);
       } else {
         doc.setTextColor(30, 64, 175);
       }
@@ -16877,17 +17163,21 @@ function shareValorKmRodadoPdf() {
     y += 1;
   }
 
-  doc.setFillColor(239, 246, 255);
-  doc.roundedRect(14, y, pageWidth - 28, 16, 3, 3, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(30, 58, 138);
-  const kmSummaryParts = [];
-  if (kmIda > 0) kmSummaryParts.push(`${formatValorKmDistance(kmIda)} km ida`);
-  if (kmVolta > 0) kmSummaryParts.push(`${formatValorKmDistance(kmVolta)} km volta`);
+  const kmSummaryParts = buildValorKmSummaryParts(kmIda, kmVolta, extraLegsSummary);
   kmSummaryParts.push(`Total: ${formatValorKmDistance(totalKm)} km`);
-  doc.text(kmSummaryParts.join('   |   '), pageWidth / 2, y + 10, { align: 'center' });
-  y += 22;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  const kmSummaryWrapped = doc.splitTextToSize(kmSummaryParts.join('  |  '), pageWidth - 36);
+  const kmBoxH = Math.max(15, 7 + kmSummaryWrapped.length * 5.2);
+  if (y + kmBoxH > 272) {
+    doc.addPage();
+    y = 18;
+  }
+  doc.setFillColor(239, 246, 255);
+  doc.roundedRect(14, y, pageWidth - 28, kmBoxH, 3, 3, 'F');
+  doc.setTextColor(30, 58, 138);
+  doc.text(kmSummaryWrapped, pageWidth / 2, y + 7.5, { align: 'center' });
+  y += kmBoxH + 6;
 
   const rows = filledRates.map((item) => [
     `${formatValorKmDistance(totalKm)} km × R$ ${formatValorKmDecimal(item.val, 2, 2)}`,
@@ -16913,9 +17203,9 @@ function shareValorKmRodadoPdf() {
 window.shareValorKmRodadoPdf = shareValorKmRodadoPdf;
 
 function shareValorKmRodadoImage() {
-  const { kmIda, kmVolta, totalKm, filledRates } = getValorKmTripTotals();
+  const { kmIda, kmVolta, extraLegsSummary, totalKm, filledRates } = getValorKmTripTotals();
   if (totalKm <= 0) {
-    window.alert('Informe a quilometragem (KM Ida / KM Volta) antes de compartilhar.');
+    window.alert('Informe a quilometragem (KM Ida / KM Volta / Trechos extras) antes de compartilhar.');
     return;
   }
   if (!filledRates.length) {
@@ -16927,11 +17217,20 @@ function shareValorKmRodadoImage() {
   const companyName = getSelectedValorKmCompanyName();
   const refText = getValorKmFormattedPlateLabel();
 
-  const addressSections = getValorKmTripAddressSections(kmVolta);
+  const addressSections = getValorKmTripAddressSections(kmVolta, extraLegsSummary);
 
   const infoLines = [];
   if (kmIda > 0) infoLines.push({ left: `${formatValorKmDistance(kmIda)} km ida`, bold: false });
   if (kmVolta > 0) infoLines.push({ left: `${formatValorKmDistance(kmVolta)} km volta`, bold: false });
+  extraLegsSummary.forEach((leg) => {
+    if (leg.baseKm <= 0) return;
+    infoLines.push({
+      left: leg.roundTrip
+        ? `${formatValorKmDistance(leg.effectiveKm)} km ${leg.label} (${formatValorKmDistance(leg.baseKm)} ida + ${formatValorKmDistance(leg.baseKm)} volta)`
+        : `${formatValorKmDistance(leg.effectiveKm)} km ${leg.label}`,
+      bold: false
+    });
+  });
   infoLines.push({ left: `Total Percorrido`, right: `${formatValorKmDistance(totalKm)} km`, bold: true, color: '#1e40af' });
 
   const optionRows = filledRates.map((item) => ({
