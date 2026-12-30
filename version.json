@@ -1,7 +1,7 @@
 {
-  "version": "2.59.0",
-  "versionCode": 2590,
-  "updatedAt": "2026-12-30T22:20:00.000Z",
-  "buildDate": "2026-12-30T22:20:00.000Z",
-  "changelog": "Adiciona trechos/rotas extras ilimitados na aba Valor KM com titulo editavel, atalho para copiar chegada anterior, opcao So ida ou Ida e volta, atalho Waze e soma automatica no relatorio (previa, PDF e Imagem). v2.59.0."
+  "version": "2.59.1",
+  "versionCode": 2591,
+  "updatedAt": "2026-12-30T22:34:00.000Z",
+  "buildDate": "2026-12-30T22:34:00.000Z",
+  "changelog": "Simplifica aba Valor KM para exibir apenas Ida (Saida, Chegada e KM) + Adicionar Trecho com atalhos Chegada anterior e Puxar volta, mantendo chave So ida / Ida e volta nos trechos extras e soma automatica no Total KM. v2.59.1."
 }

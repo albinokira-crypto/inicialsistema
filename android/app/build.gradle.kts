@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.vistoriainicial"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2590
-        versionName = "2.59.0"
+        versionCode = 2591
+        versionName = "2.59.1"
     }
 
     buildTypes {

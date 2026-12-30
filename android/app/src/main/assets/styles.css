@@ -3389,3 +3389,19 @@ body.modal-scroll-locked {
 .valor-km-add-leg-btn:active {
   transform: scale(0.98);
 }
+
+.valor-km-extra-quick-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.valor-km-extra-saida-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}

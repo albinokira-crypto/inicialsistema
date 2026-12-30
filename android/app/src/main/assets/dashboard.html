@@ -19,7 +19,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <link rel="stylesheet" href="styles.css?v=2590" />
+  <link rel="stylesheet" href="styles.css?v=2591" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -622,10 +622,6 @@
                   title="Salvar endereço de Saída da Ida como base fixa">
                   💾 Salvar Base
                 </button>
-                <button type="button" id="vkMirrorVoltaBtn" class="valor-km-pill-btn is-active"
-                  onclick="toggleValorKmMirrorVolta()" title="Espelhar volta automaticamente a partir da ida">
-                  🔁 Espelhar Volta
-                </button>
               </div>
             </div>
 
@@ -643,61 +639,32 @@
                   oninput="onValorKmAddressOrKmInput('idaChegada', this.value)"
                   placeholder="" />
               </label>
-            </div>
-
-            <div class="valor-km-trip-group" style="margin-top: 10px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <div class="valor-km-trip-badge is-return">Volta</div>
-                <button type="button" class="valor-km-link-btn" onclick="clearValorKmVoltaOnly()">
-                  Só ida (limpar volta)
-                </button>
-              </div>
-              <label class="valor-km-field-label">
-                <span>Saída</span>
-                <input type="text" id="vkVoltaSaida" autocomplete="off"
-                  oninput="onValorKmAddressOrKmInput('voltaSaida', this.value)"
-                  placeholder="" />
+              <label class="valor-km-field-label" style="max-width: 145px;">
+                <span>KM</span>
+                <input type="text" inputmode="decimal" id="vkKmIda" placeholder="Ex: 160"
+                  oninput="onValorKmAddressOrKmInput('kmIda', this.value)" />
               </label>
-              <label class="valor-km-field-label">
-                <span>Chegada</span>
-                <input type="text" id="vkVoltaChegada" autocomplete="off"
-                  oninput="onValorKmAddressOrKmInput('voltaChegada', this.value)"
-                  placeholder="" />
-              </label>
+              <button type="button" id="vkOpenWazeBtn" class="valor-km-waze-btn"
+                style="margin-top: 2px;" onclick="openValorKmInWaze()">
+                🚗 Abrir Ida no Waze
+              </button>
             </div>
-
-            <button type="button" id="vkOpenWazeBtn" class="valor-km-waze-btn"
-              onclick="openValorKmInWaze()">
-              🚗 Abrir Ida no Waze
-            </button>
 
             <div id="vkExtraLegsContainer" class="valor-km-extra-legs-container"></div>
 
             <button type="button" id="vkAddExtraLegBtn" class="valor-km-add-leg-btn"
               onclick="addValorKmExtraLeg()">
-              + Adicionar Trecho / Rota Extra
+              + Adicionar Trecho
             </button>
           </div>
 
           <div class="valor-km-section-box">
             <div class="valor-km-section-header">
-              <span class="valor-km-section-title">📏 Quilometragem (KM)</span>
+              <span class="valor-km-section-title">📏 Total KM</span>
               <button type="button" class="valor-km-pill-btn" onclick="resetValorKmTrip()"
                 title="Limpar trajeto atual e resetar opções de valor">
                 🧹 Nova Rota
               </button>
-            </div>
-            <div class="valor-km-two-cols">
-              <label class="valor-km-field-label">
-                <span>KM Ida</span>
-                <input type="text" inputmode="decimal" id="vkKmIda" placeholder="Ex: 160"
-                  oninput="onValorKmAddressOrKmInput('kmIda', this.value)" />
-              </label>
-              <label class="valor-km-field-label">
-                <span>KM Volta</span>
-                <input type="text" inputmode="decimal" id="vkKmVolta" placeholder="Ex: 160"
-                  oninput="onValorKmAddressOrKmInput('kmVolta', this.value)" />
-              </label>
             </div>
             <div id="vkTotalKmBanner" class="valor-km-total-banner">
               Total: <strong>0 km</strong>
@@ -854,7 +821,7 @@
               <div
                 style="font-size: 0.72rem; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
                 Versão em Uso</div>
-              <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.59.0
+              <div id="systemAppVersionDisplay" style="font-size: 1.05rem; font-weight: 800; color: #1e3a8a;">v2.59.1
               </div>
             </div>
           </div>
@@ -874,7 +841,7 @@
           <div style="display: flex; align-items: center; gap: 6px; color: #475569;">
             <span>🌐</span>
             <span>Servidor (version.json):</span>
-            <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.59.0</strong>
+            <strong id="serverVersionJsonDisplay" style="color: #2563eb;">v2.59.1</strong>
           </div>
           <button type="button" onclick="checkForSystemUpdates(true)"
             style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; font-weight: 700; font-size: 0.72rem; padding: 3px 8px; border-radius: 5px; cursor: pointer;">
@@ -889,7 +856,7 @@
 
         <button id="downloadApkBtn" type="button" onclick="baixarApkAtualizado(event)"
           style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 14px; background: #059669; color: white; border: none; border-radius: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; box-sizing: border-box; box-shadow: 0 2px 4px rgba(5,150,105,0.25);">
-          📥 Baixar APK Atualizado (v2.59.0)
+          📥 Baixar APK Atualizado (v2.59.1)
         </button>
 
         <button id="downloadOpenCamera2Btn" type="button" onclick="baixarOpenCamera2Apk(event)"
@@ -2046,7 +2013,7 @@
 
   <!-- JSZIP CDN for client-side ZIP packaging -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="app.js?v=2590"></script>
+  <script src="app.js?v=2591"></script>
 
   <!-- MODAL DE AGENDAR VISTORIA COM SEGURADO (WHATSAPP) -->
   <div id="agendarVistoriaModal" class="photo-modal-overlay"
